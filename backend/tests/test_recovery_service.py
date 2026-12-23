@@ -14,6 +14,10 @@ async def test_schedule_reattempt_success():
     db = AsyncMock()
     db.add = MagicMock()
 
+    db.get = AsyncMock(
+    side_effect=lambda model, action_id: db.add.call_args.args[0]
+)
+    
     client = MagicMock()
     service = RecoveryService(db, client)
 
