@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict
-
+from uuid import UUID
 
 class NDRHistoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -26,4 +26,3 @@ class ShipmentResponse(BaseModel):
     cod_amount: Decimal
     status: str
     ndr_events: list[NDRHistoryResponse]
-    
