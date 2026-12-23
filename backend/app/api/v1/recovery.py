@@ -46,3 +46,139 @@ async def get_recovery_service(
 ):
     async with TMSClient() as client:
         yield RecoveryService(db, client)
+
+@router.post("/{brand_slug}/{awb}/reattempt")
+async def schedule_reattempt(
+    brand_slug: str,
+    awb: str,
+    request: ReattemptRequest,
+    service: RecoveryService = Depends(get_recovery_service),
+):
+    try:
+        action = await service.schedule_reattempt(
+            brand_slug=brand_slug,
+            awb=awb,
+            attempt_date=request.attempt_date,
+            slot=request.slot,
+            note=request.note,
+            idempotency_key=request.idempotency_key,
+        )
+
+        return {
+            "id": str(action.id),
+            "action_type": action.action_type,
+            "status": action.status,
+            "reason": action.reason,
+            "action_payload": action.action_payload,
+            "external_reference": action.external_reference,
+            "executed_at": action.executed_at,
+        }
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+@router.post("/{brand_slug}/{awb}/address")
+async def correct_address(
+    brand_slug: str,
+    awb: str,
+    request: AddressCorrectionRequest,
+    service: RecoveryService = Depends(get_recovery_service),
+):
+    try:
+        action = await service.correct_address(
+            brand_slug=brand_slug,
+            awb=awb,
+            line1=request.line1,
+            landmark=request.landmark,
+            city=request.city,
+            pincode=request.pincode,
+            idempotency_key=request.idempotency_key,
+        )
+        return {
+            "id": str(action.id),
+            "action_type": action.action_type,
+            "status": action.status,
+            "action_payload": action.action_payload,
+            "external_reference": action.external_reference,
+            "executed_at": action.executed_at,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{brand_slug}/{awb}/prepaid")
+async def convert_to_prepaid(
+    brand_slug: str,
+    awb: str,
+    request: PrepaidRequest,
+    service: RecoveryService = Depends(get_recovery_service),
+):
+    try:
+        action = await service.convert_to_prepaid(
+            brand_slug=brand_slug,
+            awb=awb,
+            idempotency_key=request.idempotency_key,
+        )
+        return {
+            "id": str(action.id),
+            "action_type": action.action_type,
+            "status": action.status,
+            "action_payload": action.action_payload,
+            "external_reference": action.external_reference,
+            "executed_at": action.executed_at,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{brand_slug}/{awb}/rto")
+async def mark_rto(
+    brand_slug: str,
+    awb: str,
+    request: RTORequest,
+    service: RecoveryService = Depends(get_recovery_service),
+):
+    try:
+        action = await service.mark_rto(
+            brand_slug=brand_slug,
+            awb=awb,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+        )
+        return {
+            "id": str(action.id),
+            "action_type": action.action_type,
+            "status": action.status,
+            "reason": action.reason,
+            "external_reference": action.external_reference,
+            "executed_at": action.executed_at,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{brand_slug}/{awb}/opt-out")
+async def opt_out(
+    brand_slug: str,
+    awb: str,
+    request: OptOutRequest,
+    service: RecoveryService = Depends(get_recovery_service),
+):
+    try:
+        action = await service.opt_out(
+            brand_slug=brand_slug,
+            awb=awb,
+            idempotency_key=request.idempotency_key,
+        )
+        return {
+            "id": str(action.id),
+            "action_type": action.action_type,
+            "status": action.status,
+            "external_reference": action.external_reference,
+            "executed_at": action.executed_at,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
