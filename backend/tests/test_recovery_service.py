@@ -7,7 +7,7 @@ import pytest
 
 from sqlalchemy.exc import IntegrityError
 from app.services.recovery.service import RecoveryService
-
+from app.services.recovery.exceptions import RecoveryConflictError
 
 @pytest.mark.asyncio
 async def test_schedule_reattempt_success():

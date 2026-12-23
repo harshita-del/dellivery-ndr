@@ -91,7 +91,72 @@ class RecoveryService:
 
         return action
 
+    async def _execute_action(
+        self,
+        action: RecoveryAction,
+        operation,
+    ) -> RecoveryAction:
 
+        action_id = action.id
+
+        # Step 1: Execute the external TMS operation.
+        try:
+            response = await operation()
+
+        except Exception as exc:
+            await self.db.rollback()
+
+            action = await self.db.get(
+                RecoveryAction,
+                action_id,
+            )
+
+            if action is not None:
+                action.status = "failed"
+                action.reason = str(exc)
+                action.executed_at = datetime.now(timezone.utc)
+                await self.db.commit()
+
+            raise
+
+        # Step 2: Reload the action after TMS succeeds.
+        action = await self.db.get(
+            RecoveryAction,
+            action_id,
+        )
+
+        if action is None:
+            raise RuntimeError(
+                "TMS operation succeeded, but recovery action "
+                "record could not be found."
+            )
+
+        action.status = "success"
+        action.executed_at = datetime.now(timezone.utc)
+
+        if isinstance(response, dict):
+            action.action_payload = {
+                **(action.action_payload or {}),
+                "tms_response": response,
+            }
+
+            action.external_reference = (
+                response.get("id")
+                or response.get("reference")
+            )
+
+        try:
+            await self.db.commit()
+            await self.db.refresh(action)
+
+        except Exception as exc:
+            await self.db.rollback()
+            raise RuntimeError(
+                "TMS operation succeeded, but saving its result "
+                "to the database failed. Reconcile before retrying."
+            ) from exc
+
+        return action
 
     async def schedule_reattempt(
         self,
