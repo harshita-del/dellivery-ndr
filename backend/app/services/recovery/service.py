@@ -3,6 +3,7 @@ from typing import Any
 from datetime import date, datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Brand, Shipment, RecoveryAction
@@ -56,7 +57,7 @@ class RecoveryService:
 
         return await self.db.scalar(query)
 
-    async def _create_action(
+        async def _create_action(
         self,
         shipment: Shipment,
         action_type: str,
@@ -76,8 +77,16 @@ class RecoveryService:
 
         self.db.add(action)
 
-        await self.db.commit()
-        await self.db.refresh(action)
+        try:
+            await self.db.commit()
+            await self.db.refresh(action)
+
+        except IntegrityError as exc:
+            await self.db.rollback()
+
+            raise ValueError(
+                "This idempotency key has already been used."
+            ) from exc
 
         return action
 
