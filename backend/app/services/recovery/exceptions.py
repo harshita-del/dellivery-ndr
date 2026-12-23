@@ -1,0 +1,2 @@
+class RecoveryConflictError(Exception):
+    pass
