@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Brand, Shipment, RecoveryAction
 from app.integrations.tms.client import TMSClient
 from app.integrations.tms.recovery import TMSRecoveryService
-
+from app.services.recovery.exceptions import RecoveryConflictError
 
 class RecoveryService:
     def __init__(
@@ -84,9 +84,9 @@ class RecoveryService:
         except IntegrityError as exc:
             await self.db.rollback()
 
-            raise ValueError(
-                "This idempotency key has already been used."
-            ) from exc
+        raise RecoveryConflictError(
+            "This idempotency key has already been used."
+        ) from exc
 
         return action
 
