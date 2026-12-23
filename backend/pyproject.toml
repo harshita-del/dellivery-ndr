@@ -14,3 +14,13 @@ dependencies = [
     "tenacity>=9.2.1",
     "uvicorn[standard]>=0.58.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
