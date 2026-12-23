@@ -6,7 +6,7 @@ from uuid import UUID
 class NDRHistoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: UUID
     external_event_id: str | None
     failure_reason: str
     attempt_number: int
