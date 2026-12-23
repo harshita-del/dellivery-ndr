@@ -1,13 +1,13 @@
+
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.integrations.tms.client import TMSClient
 from app.services.recovery.service import RecoveryService
-
-from datetime import date
-
-from pydantic import BaseModel, Field
 
 
 class ReattemptRequest(BaseModel):
@@ -36,3 +36,13 @@ class RTORequest(BaseModel):
 
 class OptOutRequest(BaseModel):
     idempotency_key: str = Field(min_length=1)
+
+
+router = APIRouter(prefix="/recovery", tags=["Recovery"])
+
+
+async def get_recovery_service(
+    db: AsyncSession = Depends(get_db),
+):
+    async with TMSClient() as client:
+        yield RecoveryService(db, client)
