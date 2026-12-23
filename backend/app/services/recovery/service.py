@@ -57,7 +57,7 @@ class RecoveryService:
 
         return await self.db.scalar(query)
 
-        async def _create_action(
+    async def _create_action(
         self,
         shipment: Shipment,
         action_type: str,
