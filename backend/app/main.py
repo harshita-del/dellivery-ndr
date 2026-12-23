@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.db.session import close_database
 from app.api.v1.ndr import router as ndr_router
-
+from app.api.v1.shipments import router as shipments_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
