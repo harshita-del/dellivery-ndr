@@ -1,0 +1,76 @@
+from datetime import date
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
+
+import pytest
+
+from app.services.recovery.service import RecoveryService
+
+
+@pytest.mark.asyncio
+async def test_schedule_reattempt_success():
+
+    db = AsyncMock()
+    db.add = MagicMock()
+
+    client = MagicMock()
+    service = RecoveryService(db, client)
+
+    shipment = SimpleNamespace(id=uuid4())
+
+    service._get_shipment = AsyncMock(return_value=shipment)
+    service._get_existing_action = AsyncMock(return_value=None)
+
+    service.tms_recovery.schedule_reattempt = AsyncMock(
+        return_value={"id": "TMS123", "status": "accepted"}
+    )
+
+    result = await service.schedule_reattempt(
+        brand_slug="plum",
+        awb="TEST123",
+        attempt_date=date(2026, 12, 26),
+        slot="afternoon",
+        note="Customer available",
+        idempotency_key="test-reattempt-123",
+    )
+
+    assert result.status == "success"
+    assert result.external_reference == "TMS123"
+    assert db.commit.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_duplicate_recovery_blocked():
+
+    db = AsyncMock()
+    client = MagicMock()
+
+    service = RecoveryService(db, client)
+
+    shipment_id = uuid4()
+
+    shipment = SimpleNamespace(id=shipment_id)
+
+    existing = SimpleNamespace(
+        shipment_id=shipment_id,
+        action_type="reattempt",
+        status="success",
+    )
+
+    service._get_shipment = AsyncMock(return_value=shipment)
+    service._get_existing_action = AsyncMock(return_value=existing)
+
+    service.tms_recovery.schedule_reattempt = AsyncMock()
+
+    with pytest.raises(ValueError, match="already exists"):
+        await service.schedule_reattempt(
+            brand_slug="plum",
+            awb="TEST123",
+            attempt_date=date(2026, 12, 26),
+            slot="afternoon",
+            note="Customer available",
+            idempotency_key="test-reattempt-123",
+        )
+
+    service.tms_recovery.schedule_reattempt.assert_not_awaited()
