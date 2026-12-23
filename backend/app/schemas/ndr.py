@@ -17,3 +17,6 @@ class NDRIngestRequest(BaseModel):
     cod_amount: float = 0
     attempt_no: int = 1
     attempted_at: str | None = None
+
+class NDRBulkIngestRequest(BaseModel):
+    events: list[NDRIngestRequest] = Field(min_length=1)
