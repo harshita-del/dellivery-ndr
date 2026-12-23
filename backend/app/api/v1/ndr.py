@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.schemas.ndr import NDRIngestRequest
 from app.services.ndr_ingestion import NDRIngestionService
-
+from app.schemas.ndr import NDRBulkIngestRequest
 
 router = APIRouter(prefix="/ndr", tags=["NDR"])
 
