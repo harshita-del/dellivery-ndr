@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from sqlalchemy.exc import IntegrityError
 from app.services.recovery.service import RecoveryService
 
 
@@ -78,3 +79,33 @@ async def test_duplicate_recovery_blocked():
         )
 
     service.tms_recovery.schedule_reattempt.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_create_action_handles_duplicate_idempotency_key():
+
+    db = AsyncMock()
+    db.add = MagicMock()
+
+    db.commit.side_effect = IntegrityError(
+        "INSERT INTO recovery_actions",
+        {},
+        Exception("duplicate key"),
+    )
+
+    service = RecoveryService(db, MagicMock())
+
+    shipment = SimpleNamespace(id=uuid4())
+
+    with pytest.raises(
+        ValueError,
+        match="idempotency key has already been used",
+    ):
+        await service._create_action(
+            shipment=shipment,
+            action_type="reattempt",
+            idempotency_key="duplicate-key-123",
+            action_payload={"slot": "afternoon"},
+        )
+
+    db.add.assert_called_once()
+    db.rollback.assert_awaited_once()
