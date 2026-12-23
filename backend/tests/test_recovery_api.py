@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.api.v1.recovery import get_recovery_service
-
+from app.services.recovery.exceptions import RecoveryConflictError
 
 def test_reattempt_endpoint_success():
     action = SimpleNamespace(
@@ -78,6 +78,42 @@ def test_reattempt_endpoint_validation_error():
 
         assert response.status_code == 400
         assert response.json()["detail"] == "Shipment not found."
+
+    finally:
+        app.dependency_overrides.clear()
+
+def test_reattempt_endpoint_conflict():
+
+    service = SimpleNamespace(
+        schedule_reattempt=AsyncMock(
+            side_effect=RecoveryConflictError(
+                "This idempotency key has already been used."
+            )
+        )
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+
+        response = client.post(
+            "/api/v1/recovery/plum/TEST123/reattempt",
+            json={
+                "attempt_date": "2026-12-26",
+                "slot": "afternoon",
+                "note": "Customer available",
+                "idempotency_key": "duplicate-key-123",
+            },
+        )
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == (
+            "This idempotency key has already been used."
+        )
 
     finally:
         app.dependency_overrides.clear()
