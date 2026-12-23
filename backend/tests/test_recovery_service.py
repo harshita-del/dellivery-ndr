@@ -97,9 +97,9 @@ async def test_create_action_handles_duplicate_idempotency_key():
     shipment = SimpleNamespace(id=uuid4())
 
     with pytest.raises(
-        ValueError,
-        match="idempotency key has already been used",
-    ):
+    RecoveryConflictError,
+    match="idempotency key has already been used",
+):
         await service._create_action(
             shipment=shipment,
             action_type="reattempt",
