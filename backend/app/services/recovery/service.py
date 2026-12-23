@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Any
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -168,3 +169,234 @@ class RecoveryService:
                 await self.db.commit()
 
             raise
+
+    async def schedule_reattempt(
+        self,
+        brand_slug: str,
+        awb: str,
+        attempt_date: date,
+        slot: str,
+        note: str,
+        idempotency_key: str,
+    ) -> RecoveryAction:
+
+        shipment = await self._get_shipment(brand_slug, awb)
+
+        existing = await self._get_existing_action(idempotency_key)
+
+        if existing:
+            if (
+                existing.shipment_id != shipment.id
+                or existing.action_type != "reattempt"
+            ):
+                raise ValueError(
+                    "Idempotency key already belongs to another action."
+                )
+
+            raise ValueError(
+                f"This recovery request already exists with status: "
+                f"{existing.status}."
+            )
+
+        payload = {
+            "date": attempt_date.isoformat(),
+            "slot": slot,
+            "note": note,
+        }
+
+        action = await self._create_action(
+            shipment=shipment,
+            action_type="reattempt",
+            idempotency_key=idempotency_key,
+            action_payload=payload,
+            reason=note,
+        )
+
+        return await self._execute_action(
+            action,
+            lambda: self.tms_recovery.schedule_reattempt(
+                awb=awb,
+                attempt_date=attempt_date,
+                slot=slot,
+                note=note,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def correct_address(
+        self,
+        brand_slug: str,
+        awb: str,
+        line1: str,
+        landmark: str,
+        city: str,
+        pincode: str,
+        idempotency_key: str,
+    ) -> RecoveryAction:
+
+        shipment = await self._get_shipment(brand_slug, awb)
+
+        existing = await self._get_existing_action(idempotency_key)
+
+        if existing:
+            if (
+                existing.shipment_id != shipment.id
+                or existing.action_type != "address"
+            ):
+                raise ValueError(
+                    "Idempotency key already belongs to another action."
+                )
+
+            raise ValueError(
+                f"This recovery request already exists with status: "
+                f"{existing.status}."
+            )
+
+        payload = {
+            "line1": line1,
+            "landmark": landmark,
+            "city": city,
+            "pincode": pincode,
+        }
+
+        action = await self._create_action(
+            shipment=shipment,
+            action_type="address",
+            idempotency_key=idempotency_key,
+            action_payload=payload,
+        )
+
+        return await self._execute_action(
+            action,
+            lambda: self.tms_recovery.correct_address(
+                awb=awb,
+                line1=line1,
+                landmark=landmark,
+                city=city,
+                pincode=pincode,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def convert_to_prepaid(
+        self,
+        brand_slug: str,
+        awb: str,
+        idempotency_key: str,
+    ) -> RecoveryAction:
+
+        shipment = await self._get_shipment(brand_slug, awb)
+
+        existing = await self._get_existing_action(idempotency_key)
+
+        if existing:
+            if (
+                existing.shipment_id != shipment.id
+                or existing.action_type != "prepaid"
+            ):
+                raise ValueError(
+                    "Idempotency key already belongs to another action."
+                )
+
+            raise ValueError(
+                f"This recovery request already exists with status: "
+                f"{existing.status}."
+            )
+
+        action = await self._create_action(
+            shipment=shipment,
+            action_type="prepaid",
+            idempotency_key=idempotency_key,
+            action_payload={"mode": "prepaid"},
+        )
+
+        return await self._execute_action(
+            action,
+            lambda: self.tms_recovery.convert_to_prepaid(
+                awb=awb,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def mark_rto(
+        self,
+        brand_slug: str,
+        awb: str,
+        reason: str,
+        idempotency_key: str,
+    ) -> RecoveryAction:
+
+        shipment = await self._get_shipment(brand_slug, awb)
+
+        existing = await self._get_existing_action(idempotency_key)
+
+        if existing:
+            if (
+                existing.shipment_id != shipment.id
+                or existing.action_type != "rto"
+            ):
+                raise ValueError(
+                    "Idempotency key already belongs to another action."
+                )
+
+            raise ValueError(
+                f"This recovery request already exists with status: "
+                f"{existing.status}."
+            )
+
+        action = await self._create_action(
+            shipment=shipment,
+            action_type="rto",
+            idempotency_key=idempotency_key,
+            action_payload={"reason": reason},
+            reason=reason,
+        )
+
+        return await self._execute_action(
+            action,
+            lambda: self.tms_recovery.mark_rto(
+                awb=awb,
+                reason=reason,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def opt_out(
+        self,
+        brand_slug: str,
+        awb: str,
+        idempotency_key: str,
+    ) -> RecoveryAction:
+
+        shipment = await self._get_shipment(brand_slug, awb)
+
+        existing = await self._get_existing_action(idempotency_key)
+
+        if existing:
+            if (
+                existing.shipment_id != shipment.id
+                or existing.action_type != "opt_out"
+            ):
+                raise ValueError(
+                    "Idempotency key already belongs to another action."
+                )
+
+            raise ValueError(
+                f"This recovery request already exists with status: "
+                f"{existing.status}."
+            )
+
+        action = await self._create_action(
+            shipment=shipment,
+            action_type="opt_out",
+            idempotency_key=idempotency_key,
+            action_payload={},
+        )
+
+        return await self._execute_action(
+            action,
+            lambda: self.tms_recovery.opt_out(
+                awb=awb,
+                idempotency_key=idempotency_key,
+            ),
+        )
