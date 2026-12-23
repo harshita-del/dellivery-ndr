@@ -1,15 +1,20 @@
+
 from sqlalchemy import select
-from app.models import Brand, Shipment
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from uuid import UUID
+from app.models import Brand, Shipment
+
 
 class ShipmentRetrievalService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_shipment(self, brand_slug: str, awb: str):
+    async def get_shipment(
+        self,
+        brand_slug: str,
+        awb: str,
+    ) -> Shipment | None:
         query = (
             select(Shipment)
             .join(Brand)
