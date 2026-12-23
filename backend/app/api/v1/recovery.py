@@ -74,11 +74,17 @@ async def schedule_reattempt(
             "executed_at": action.executed_at,
         }
 
+    except RecoveryConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        )
+
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
             detail=str(exc),
-        )
+        )  
 
 @router.post("/{brand_slug}/{awb}/address")
 async def correct_address(
