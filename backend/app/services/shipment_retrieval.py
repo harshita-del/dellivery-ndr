@@ -1,9 +1,9 @@
 from sqlalchemy import select
+from app.models import Brand, Shipment
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Brand, Shipment
-
+from uuid import UUID
 
 class ShipmentRetrievalService:
     def __init__(self, db: AsyncSession):
