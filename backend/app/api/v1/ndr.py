@@ -42,7 +42,7 @@ async def ingest_ndr_bulk(
 @router.post("/sync")
 async def sync_ndrs_from_tms(
     status: str = Query(default="open"),
-    per_page: int = Query(default=50, ge=1, le=100),
+    per_page: int = Query(default=50, ge=1, le=50),
     awb: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ):
