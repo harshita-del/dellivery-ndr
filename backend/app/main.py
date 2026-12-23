@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.core.config import settings
 from app.db.session import close_database
+from app.api.v1.ndr import router as ndr_router
 
 
 @asynccontextmanager
@@ -17,6 +18,7 @@ app = FastAPI(
     version=settings.APP_VERSION,
     lifespan=lifespan,
 )
+app.include_router(ndr_router, prefix="/api/v1")
 
 
 @app.get("/health")
