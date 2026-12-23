@@ -7,6 +7,8 @@ from app.db.session import close_database
 from app.api.v1.ndr import router as ndr_router
 from app.api.v1.shipments import router as shipments_router
 
+from app.api.v1.recovery import router as recovery_router
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     yield
@@ -20,6 +22,7 @@ app = FastAPI(
 )
 app.include_router(ndr_router, prefix="/api/v1")
 app.include_router(shipments_router, prefix="/api/v1")
+app.include_router(recovery_router, prefix="/api/v1")
 
 @app.get("/health")
 async def health_check():
