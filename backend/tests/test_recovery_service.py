@@ -68,7 +68,7 @@ async def test_duplicate_recovery_blocked():
 
     service.tms_recovery.schedule_reattempt = AsyncMock()
 
-    with pytest.raises(ValueError, match="already exists"):
+    with pytest.raises(RecoveryConflictError, match="already exists"):
         await service.schedule_reattempt(
             brand_slug="plum",
             awb="TEST123",
