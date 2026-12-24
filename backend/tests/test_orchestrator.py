@@ -16,7 +16,7 @@ def test_orchestrator_processes_message(monkeypatch):
     monkeypatch.setattr(
         orchestrator,
         "classify_message",
-        lambda message: mock_result,
+        lambda message, context=None: mock_result,
     )
 
     result = orchestrator.process_message(
