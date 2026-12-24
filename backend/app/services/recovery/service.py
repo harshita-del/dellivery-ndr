@@ -79,7 +79,7 @@ class RecoveryService:
         idempotency_key: str,
         action_payload: dict[str, Any],
         reason: str | None = None,
-        conversation_id: UUID | None = None,
+        conversation_id=conversation_id,
     ) -> RecoveryAction:
 
         action = RecoveryAction(
