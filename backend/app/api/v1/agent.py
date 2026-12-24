@@ -127,6 +127,9 @@ async def handle_message(
         await db.rollback()
         raise
 
-    except Exception:
+    except Exception as exc:
         await db.rollback()
-        raise
+        raise HTTPException(
+            status_code=500,
+            detail=f"{type(exc).__name__}: {str(exc)}",
+        ) from exc
