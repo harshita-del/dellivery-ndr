@@ -365,11 +365,11 @@ class RecoveryService:
                 existing.shipment_id != shipment.id
                 or existing.action_type != "opt_out"
             ):
-                raise ValueError(
+                raise RecoveryConflictError(
                     "Idempotency key already belongs to another action."
                 )
 
-            raise ValueError(
+            raise RecoveryConflictError(
                 f"This recovery request already exists with status: "
                 f"{existing.status}."
             )
