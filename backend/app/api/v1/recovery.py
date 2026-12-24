@@ -8,7 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.integrations.tms.client import TMSClient
 from app.services.recovery.service import RecoveryService
-from app.services.recovery.exceptions import RecoveryConflictError
+from app.services.recovery.exceptions import (
+    RecoveryConflictError,
+    ShipmentNotFoundError,
+)
 
 class ReattemptRequest(BaseModel):
     attempt_date: date
