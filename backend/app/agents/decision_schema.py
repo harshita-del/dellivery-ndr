@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DecisionType(str, Enum):
@@ -14,5 +14,5 @@ class DecisionType(str, Enum):
 class AgentDecision(BaseModel):
     decision: DecisionType
     response_message: str
-    missing_fields: list[str] = []
+    missing_fields: list[str] = Field(default_factory=list)
     requires_customer_confirmation: bool = True
