@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel
 
 from app.agents.classifier import classify_message
@@ -11,8 +12,14 @@ class AgentRunResult(BaseModel):
     decision: AgentDecision
 
 
-def process_message(message: str) -> AgentRunResult:
-    intent_result = classify_message(message)
+def process_message(
+    message: str,
+    context: dict | None = None,
+) -> AgentRunResult:
+    intent_result = classify_message(
+        message,
+        context=context,
+    )
 
     decision = evaluate_intent(intent_result)
 
