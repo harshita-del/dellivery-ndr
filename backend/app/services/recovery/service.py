@@ -15,6 +15,7 @@ from app.services.recovery.exceptions import (
     ShipmentNotFoundError,
 )
 
+
 class RecoveryService:
     def __init__(
         self,
@@ -29,7 +30,6 @@ class RecoveryService:
         brand_slug: str,
         awb: str,
     ) -> Shipment:
-
         query = (
             select(Shipment)
             .join(Brand)
@@ -51,7 +51,6 @@ class RecoveryService:
         self,
         idempotency_key: str,
     ) -> RecoveryAction | None:
-
         if not idempotency_key or not idempotency_key.strip():
             raise ValueError("An idempotency key is required.")
 
@@ -65,7 +64,6 @@ class RecoveryService:
         self,
         action_id: str,
     ) -> RecoveryAction | None:
-
         query = select(RecoveryAction).where(
             RecoveryAction.id == action_id
         )
@@ -81,15 +79,14 @@ class RecoveryService:
         reason: str | None = None,
         conversation_id: UUID | None = None,
     ) -> RecoveryAction:
-
         action = RecoveryAction(
             shipment_id=shipment.id,
+            conversation_id=conversation_id,
             action_type=action_type,
             status="pending",
             reason=reason,
             action_payload=action_payload,
             idempotency_key=idempotency_key.strip(),
-            conversation_id=conversation_id,
         )
 
         self.db.add(action)
@@ -111,10 +108,9 @@ class RecoveryService:
         action: RecoveryAction,
         operation,
     ) -> RecoveryAction:
-
         action_id = action.id
 
-        # Step 1: Execute the external TMS operation.
+        # Execute the external TMS operation.
         try:
             response = await operation()
 
@@ -134,7 +130,7 @@ class RecoveryService:
 
             raise
 
-        # Step 2: Reload the action after TMS succeeds.
+        # Reload the action after TMS succeeds.
         action = await self.db.get(
             RecoveryAction,
             action_id,
@@ -183,7 +179,6 @@ class RecoveryService:
         idempotency_key: str,
         conversation_id: UUID | None = None,
     ) -> RecoveryAction:
-
         shipment = await self._get_shipment(brand_slug, awb)
 
         existing = await self._get_existing_action(idempotency_key)
@@ -214,6 +209,7 @@ class RecoveryService:
             idempotency_key=idempotency_key,
             action_payload=payload,
             reason=note,
+            conversation_id=conversation_id,
         )
 
         return await self._execute_action(
@@ -237,7 +233,6 @@ class RecoveryService:
         pincode: str,
         idempotency_key: str,
     ) -> RecoveryAction:
-
         shipment = await self._get_shipment(brand_slug, awb)
 
         existing = await self._get_existing_action(idempotency_key)
@@ -288,7 +283,6 @@ class RecoveryService:
         awb: str,
         idempotency_key: str,
     ) -> RecoveryAction:
-
         shipment = await self._get_shipment(brand_slug, awb)
 
         existing = await self._get_existing_action(idempotency_key)
@@ -329,7 +323,6 @@ class RecoveryService:
         reason: str,
         idempotency_key: str,
     ) -> RecoveryAction:
-
         shipment = await self._get_shipment(brand_slug, awb)
 
         existing = await self._get_existing_action(idempotency_key)
@@ -371,7 +364,6 @@ class RecoveryService:
         awb: str,
         idempotency_key: str,
     ) -> RecoveryAction:
-
         shipment = await self._get_shipment(brand_slug, awb)
 
         existing = await self._get_existing_action(idempotency_key)
@@ -404,5 +396,3 @@ class RecoveryService:
                 idempotency_key=idempotency_key,
             ),
         )
-
- 
