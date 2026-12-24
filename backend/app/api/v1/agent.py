@@ -22,7 +22,6 @@ async def handle_message(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        # 1. Identify the shipment.
         shipment_service = ShipmentRetrievalService(db)
 
         shipment = await shipment_service.get_shipment(
@@ -36,7 +35,6 @@ async def handle_message(
                 detail="Shipment not found.",
             )
 
-        # 2. Retrieve or create the conversation.
         conversation_service = ConversationService(db)
 
         conversation = (
@@ -46,14 +44,12 @@ async def handle_message(
             )
         )
 
-        # 3. Persist the customer's message.
         await conversation_service.add_message(
             conversation_id=conversation.id,
             sender="customer",
             content=request.message,
         )
 
-        # 4. Process the message using existing context.
         context = conversation.context or {}
 
         result = await run_in_threadpool(
@@ -65,7 +61,6 @@ async def handle_message(
         intent_result = result.intent_result
         decision = result.decision
 
-        # 5. Update pending conversation context.
         collected_fields = dict(
             context.get("collected_fields", {})
         )
@@ -84,15 +79,29 @@ async def handle_message(
             if field in extracted_fields:
                 collected_fields[field] = extracted_fields[field]
 
-        if decision.decision.value in {
-            "ask_details",
-            "ask_confirmation",
-        }:
+        if decision.decision.value == "ask_confirmation":
             new_context = {
                 "pending_intent": intent_result.intent.value,
                 "collected_fields": collected_fields,
-                "last_decision": decision.decision.value,
+                "pending_confirmation": {
+                    "intent": intent_result.intent.value,
+                    "collected_fields": collected_fields.copy(),
+                },
+                "last_decision": "ask_confirmation",
             }
+
+        elif decision.decision.value == "confirmed":
+            # Preserve the approved action details.
+            # Execution will be added in the next step.
+            new_context = context
+
+        elif decision.decision.value == "ask_details":
+            new_context = {
+                "pending_intent": intent_result.intent.value,
+                "collected_fields": collected_fields,
+                "last_decision": "ask_details",
+            }
+
         else:
             new_context = {}
 
@@ -101,14 +110,12 @@ async def handle_message(
             new_context,
         )
 
-        # 6. Persist the agent's response.
         await conversation_service.add_message(
             conversation_id=conversation.id,
             sender="agent",
             content=decision.response_message,
         )
 
-        # 7. Commit all conversation changes.
         await db.commit()
 
         return AgentMessageResponse(
