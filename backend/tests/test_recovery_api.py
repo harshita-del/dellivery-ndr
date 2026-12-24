@@ -80,7 +80,7 @@ def test_reattempt_endpoint_validation_error():
         )
 
         assert response.status_code == 400
-        assert response.json()["detail"] == "Shipment not found."
+        assert response.json()["detail"] == "Invalid recovery request."
 
     finally:
         app.dependency_overrides.clear()
@@ -117,6 +117,38 @@ def test_reattempt_endpoint_conflict():
         assert response.json()["detail"] == (
             "This idempotency key has already been used."
         )
+
+    finally:
+        app.dependency_overrides.clear()
+
+def test_reattempt_endpoint_shipment_not_found():
+
+    service = SimpleNamespace(
+        schedule_reattempt=AsyncMock(
+            side_effect=ShipmentNotFoundError("Shipment not found.")
+        )
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+
+        response = client.post(
+            "/api/v1/recovery/plum/INVALID/reattempt",
+            json={
+                "attempt_date": "2026-12-26",
+                "slot": "afternoon",
+                "note": "Customer available",
+                "idempotency_key": "api-test-404",
+            },
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Shipment not found."
 
     finally:
         app.dependency_overrides.clear()
