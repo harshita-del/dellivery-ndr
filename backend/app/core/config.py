@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     TMS_API_KEY: str
     TMS_TIMEOUT_SECONDS: int = 20
     GEMINI_API_KEY: str
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     DATABASE_URL: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5432/dellivery"
     )
