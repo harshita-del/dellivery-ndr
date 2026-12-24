@@ -73,5 +73,22 @@ def classify_message(
     if response.parsed is None:
         raise ValueError("Gemini returned an invalid intent response.")
 
-    return IntentResult.model_validate(response.parsed)
+    result = IntentResult.model_validate(response.parsed)
+    
+    message_lower = message.lower()
+    
+    today = datetime.now(
+        ZoneInfo("Asia/Kolkata")
+    ).date()
+    
+    if "day after tomorrow" in message_lower:
+        result.requested_date = (today + timedelta(days=2)).isoformat()
+    
+    elif "tomorrow" in message_lower:
+        result.requested_date = (today + timedelta(days=1)).isoformat()
+    
+    elif "today" in message_lower:
+        result.requested_date = today.isoformat()
+    
+    return result
 
