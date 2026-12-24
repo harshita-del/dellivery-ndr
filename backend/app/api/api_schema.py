@@ -1,4 +1,6 @@
 
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 
@@ -10,6 +12,7 @@ class AgentMessageRequest(BaseModel):
 
 
 class AgentMessageResponse(BaseModel):
+    conversation_id: UUID
     intent: str
     confidence: float
     decision: str
