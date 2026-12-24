@@ -7,7 +7,10 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.api.v1.recovery import get_recovery_service
-from app.services.recovery.exceptions import RecoveryConflictError
+from app.services.recovery.exceptions import (
+    RecoveryConflictError,
+    ShipmentNotFoundError,
+)
 
 def test_reattempt_endpoint_success():
     action = SimpleNamespace(
