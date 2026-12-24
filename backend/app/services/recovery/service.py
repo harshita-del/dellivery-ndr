@@ -177,11 +177,11 @@ class RecoveryService:
                 existing.shipment_id != shipment.id
                 or existing.action_type != "reattempt"
             ):
-                raise ValueError(
+                raise RecoveryConflictError(
                     "Idempotency key already belongs to another action."
                 )
 
-            raise ValueError(
+            raise RecoveryConflictError(
                 f"This recovery request already exists with status: "
                 f"{existing.status}."
             )
@@ -231,11 +231,11 @@ class RecoveryService:
                 existing.shipment_id != shipment.id
                 or existing.action_type != "address"
             ):
-                raise ValueError(
+                raise RecoveryConflictError(
                     "Idempotency key already belongs to another action."
                 )
 
-            raise ValueError(
+            raise RecoveryConflictError(
                 f"This recovery request already exists with status: "
                 f"{existing.status}."
             )
@@ -282,11 +282,11 @@ class RecoveryService:
                 existing.shipment_id != shipment.id
                 or existing.action_type != "prepaid"
             ):
-                raise ValueError(
+                raise RecoveryConflictError(
                     "Idempotency key already belongs to another action."
                 )
 
-            raise ValueError(
+            raise RecoveryConflictError(
                 f"This recovery request already exists with status: "
                 f"{existing.status}."
             )
@@ -323,11 +323,11 @@ class RecoveryService:
                 existing.shipment_id != shipment.id
                 or existing.action_type != "rto"
             ):
-                raise ValueError(
+                raise RecoveryConflictError(
                     "Idempotency key already belongs to another action."
                 )
 
-            raise ValueError(
+            raise RecoveryConflictError(
                 f"This recovery request already exists with status: "
                 f"{existing.status}."
             )
