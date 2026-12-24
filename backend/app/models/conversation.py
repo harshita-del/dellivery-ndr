@@ -62,8 +62,8 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         order_by="Message.created_at",
     )
 
-context: Mapped[dict | None] = mapped_column(
-    JSON,
-    nullable=True,
-    default=dict,
-)
+    context: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        default=dict,
+    )
