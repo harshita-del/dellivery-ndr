@@ -20,7 +20,8 @@ def test_orchestrator_processes_message(monkeypatch):
     )
 
     result = orchestrator.process_message(
-        "Deliver tomorrow afternoon."
+        "Deliver tomorrow afternoon.",
+        context=None
     )
 
     assert result.intent_result.intent == CustomerIntent.REATTEMPT
