@@ -152,3 +152,44 @@ def test_reattempt_endpoint_shipment_not_found():
 
     finally:
         app.dependency_overrides.clear()
+
+def test_address_endpoint_success():
+    action = SimpleNamespace(
+        id=uuid4(),
+        action_type="address",
+        status="success",
+        action_payload={"line1": "New Street"},
+        external_reference="TMS456",
+        executed_at=None,
+    )
+
+    service = SimpleNamespace(
+        correct_address=AsyncMock(return_value=action)
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+
+        response = client.post(
+            "/api/v1/recovery/plum/TEST123/address",
+            json={
+                "line1": "New Street",
+                "landmark": "Near Market",
+                "city": "Delhi",
+                "pincode": "110001",
+                "idempotency_key": "address-test-123",
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["action_type"] == "address"
+        assert response.json()["external_reference"] == "TMS456"
+        service.correct_address.assert_awaited_once()
+
+    finally:
+        app.dependency_overrides.clear()
