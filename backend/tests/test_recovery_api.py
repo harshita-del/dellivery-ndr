@@ -193,3 +193,115 @@ def test_address_endpoint_success():
 
     finally:
         app.dependency_overrides.clear()
+
+def test_prepaid_endpoint_success():
+    action = SimpleNamespace(
+        id=uuid4(),
+        action_type="prepaid",
+        status="success",
+        action_payload={"mode": "prepaid"},
+        external_reference="TMS789",
+        executed_at=None,
+    )
+
+    service = SimpleNamespace(
+        convert_to_prepaid=AsyncMock(return_value=action)
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+
+        response = client.post(
+            "/api/v1/recovery/plum/TEST123/prepaid",
+            json={
+                "idempotency_key": "prepaid-test-123",
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["action_type"] == "prepaid"
+        assert response.json()["external_reference"] == "TMS789"
+        service.convert_to_prepaid.assert_awaited_once()
+
+    finally:
+        app.dependency_overrides.clear()
+
+def test_rto_endpoint_success():
+    action = SimpleNamespace(
+        id=uuid4(),
+        action_type="rto",
+        status="success",
+        reason="Customer refused delivery",
+        external_reference="TMS999",
+        executed_at=None,
+    )
+
+    service = SimpleNamespace(
+        mark_rto=AsyncMock(return_value=action)
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+
+        response = client.post(
+            "/api/v1/recovery/plum/TEST123/rto",
+            json={
+                "reason": "Customer refused delivery",
+                "idempotency_key": "rto-test-123",
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["action_type"] == "rto"
+        assert response.json()["reason"] == "Customer refused delivery"
+        assert response.json()["external_reference"] == "TMS999"
+        service.mark_rto.assert_awaited_once()
+
+    finally:
+        app.dependency_overrides.clear()
+
+def test_opt_out_endpoint_success():
+    action = SimpleNamespace(
+        id=uuid4(),
+        action_type="opt_out",
+        status="success",
+        external_reference="TMS555",
+        executed_at=None,
+    )
+
+    service = SimpleNamespace(
+        opt_out=AsyncMock(return_value=action)
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+
+        response = client.post(
+            "/api/v1/recovery/plum/TEST123/opt-out",
+            json={
+                "idempotency_key": "opt-out-test-123",
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["action_type"] == "opt_out"
+        assert response.json()["external_reference"] == "TMS555"
+        service.opt_out.assert_awaited_once()
+
+    finally:
+        app.dependency_overrides.clear()
