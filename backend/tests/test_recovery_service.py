@@ -110,4 +110,4 @@ async def test_create_action_handles_duplicate_idempotency_key():
     db.add.assert_called_once()
     db.rollback.assert_awaited_once()
 
-@router.get("/actions/{action_id}")
+
