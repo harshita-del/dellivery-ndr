@@ -305,3 +305,76 @@ def test_opt_out_endpoint_success():
 
     finally:
         app.dependency_overrides.clear()
+
+def test_get_recovery_action_success():
+    action_id = uuid4()
+
+    action = SimpleNamespace(
+        id=action_id,
+        action_type="reattempt",
+        status="success",
+        reason="Customer available",
+        action_payload={"slot": "afternoon"},
+        external_reference="TMS123",
+        executed_at=None,
+    )
+
+    service = SimpleNamespace(
+        get_action=AsyncMock(return_value=action)
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+        response = client.get(
+            f"/api/v1/recovery/actions/{action_id}"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(action_id)
+        assert response.json()["status"] == "success"
+        assert response.json()["external_reference"] == "TMS123"
+
+        service.get_action.assert_awaited_once_with(str(action_id))
+
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_get_recovery_action_not_found():
+    action_id = uuid4()
+
+    service = SimpleNamespace(
+        get_action=AsyncMock(return_value=None)
+    )
+
+    async def override_service():
+        return service
+
+    app.dependency_overrides[get_recovery_service] = override_service
+
+    try:
+        client = TestClient(app)
+        response = client.get(
+            f"/api/v1/recovery/actions/{action_id}"
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Recovery action not found."
+
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_get_recovery_action_invalid_uuid():
+    client = TestClient(app)
+
+    response = client.get(
+        "/api/v1/recovery/actions/not-a-valid-uuid"
+    )
+
+    assert response.status_code == 422
