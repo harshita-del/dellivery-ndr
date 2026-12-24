@@ -79,6 +79,7 @@ class RecoveryService:
         idempotency_key: str,
         action_payload: dict[str, Any],
         reason: str | None = None,
+        conversation_id: UUID | None = None,
     ) -> RecoveryAction:
 
         action = RecoveryAction(
@@ -88,6 +89,7 @@ class RecoveryService:
             reason=reason,
             action_payload=action_payload,
             idempotency_key=idempotency_key.strip(),
+            conversation_id=conversation_id,
         )
 
         self.db.add(action)
