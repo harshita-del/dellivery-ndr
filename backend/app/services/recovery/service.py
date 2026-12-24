@@ -42,7 +42,7 @@ class RecoveryService:
         shipment = result.scalar_one_or_none()
 
         if shipment is None:
-            raise ValueError("Shipment not found.")
+            raise ShipmentNotFoundError("Shipment not found.")
 
         return shipment
 
