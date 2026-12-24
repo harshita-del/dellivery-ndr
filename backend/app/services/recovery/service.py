@@ -181,6 +181,7 @@ class RecoveryService:
         slot: str,
         note: str,
         idempotency_key: str,
+        conversation_id: UUID | None = None,
     ) -> RecoveryAction:
 
         shipment = await self._get_shipment(brand_slug, awb)
