@@ -4,7 +4,7 @@ from app.core.config import settings
 from app.core.gemini import get_gemini_client
 
 from tenacity import retry, stop_after_attempt, wait_exponential
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 SYSTEM_PROMPT = """
@@ -41,7 +41,6 @@ Rules:
 9. Return null for requested_date if the date is unclear.
 """
 
-
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=8),
@@ -53,11 +52,16 @@ def classify_message(
 ) -> IntentResult:
     client = get_gemini_client()
 
+    today = datetime.now(
+        ZoneInfo("Asia/Kolkata")
+    ).date().isoformat()
+
     response = client.models.generate_content(
         model=settings.GEMINI_MODEL,
         contents=(
             f"{SYSTEM_PROMPT}\n\n"
             f"Conversation context:\n{context or {}}\n\n"
+            f"Current date:\n{today}\n\n"
             f"Latest customer message:\n{message}"
         ),
         config={
@@ -70,3 +74,4 @@ def classify_message(
         raise ValueError("Gemini returned an invalid intent response.")
 
     return IntentResult.model_validate(response.parsed)
+
