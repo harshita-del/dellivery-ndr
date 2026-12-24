@@ -1,3 +1,4 @@
+
 from app.agents import orchestrator
 from app.agents.schemas import CustomerIntent, IntentResult
 from app.agents.decision_schema import DecisionType
@@ -21,7 +22,7 @@ def test_orchestrator_processes_message(monkeypatch):
 
     result = orchestrator.process_message(
         "Deliver tomorrow afternoon.",
-        context=None
+        context=None,
     )
 
     assert result.intent_result.intent == CustomerIntent.REATTEMPT
@@ -39,7 +40,7 @@ def test_orchestrator_requests_missing_details(monkeypatch):
     monkeypatch.setattr(
         orchestrator,
         "classify_message",
-        lambda message: mock_result,
+        lambda message, context=None: mock_result,
     )
 
     result = orchestrator.process_message("Please deliver again.")
