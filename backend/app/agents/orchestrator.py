@@ -16,14 +16,20 @@ def process_message(
     message: str,
     context: dict | None = None,
 ) -> AgentRunResult:
+
     intent_result = classify_message(
         message,
         context=context,
     )
 
-    decision = evaluate_intent(intent_result)
+    decision = evaluate_intent(
+        intent_result,
+        context=context,
+        message=message,
+    )
 
     return AgentRunResult(
         intent_result=intent_result,
         decision=decision,
     )
+
