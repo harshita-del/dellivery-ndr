@@ -1,6 +1,7 @@
 
 from typing import Any
 from datetime import date, datetime, timezone
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -400,3 +401,26 @@ class RecoveryService:
                 idempotency_key=idempotency_key,
             ),
         )
+
+@router.get("/actions/{action_id}")
+async def get_recovery_action(
+    action_id: UUID,
+    service: RecoveryService = Depends(get_recovery_service),
+):
+    action = await service.get_action(str(action_id))
+
+    if action is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Recovery action not found.",
+        )
+
+    return {
+        "id": str(action.id),
+        "action_type": action.action_type,
+        "status": action.status,
+        "reason": action.reason,
+        "action_payload": action.action_payload,
+        "external_reference": action.external_reference,
+        "executed_at": action.executed_at,
+    }
