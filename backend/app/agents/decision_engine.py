@@ -7,6 +7,8 @@ AFFIRMATIVE_RESPONSES = {
     "yes",
     "yes please",
     "yes, please",
+    "yes, please schedule it",
+    "yes please schedule it",
     "yeah",
     "sure",
     "okay",
@@ -32,23 +34,24 @@ NEGATIVE_RESPONSES = {
 def evaluate_intent(
     result: IntentResult,
     context: dict | None = None,
+    message: str | None = None,
 ) -> AgentDecision:
 
     context = context or {}
+    customer_message = (message or result.customer_message).strip().lower()
 
-    message = result.customer_message.strip().lower()
     pending_confirmation = context.get("pending_confirmation")
 
-    # Handle confirmation only if the server has a pending request.
+    # Only accept approval when a pending confirmation exists.
     if pending_confirmation:
-        if message in AFFIRMATIVE_RESPONSES:
+        if customer_message in AFFIRMATIVE_RESPONSES:
             return AgentDecision(
                 decision=DecisionType.CONFIRMED,
-                response_message="Thank you. Your confirmation has been received. I'll process your request.",
+                response_message="Your confirmation has been received. I'll process your request.",
                 requires_customer_confirmation=False,
             )
 
-        if message in NEGATIVE_RESPONSES:
+        if customer_message in NEGATIVE_RESPONSES:
             return AgentDecision(
                 decision=DecisionType.NO_ACTION,
                 response_message="No problem. I won't proceed with that request.",
