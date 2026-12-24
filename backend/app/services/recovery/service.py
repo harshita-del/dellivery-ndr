@@ -60,7 +60,16 @@ class RecoveryService:
 
         return await self.db.scalar(query)
 
-   
+    async def get_action(
+        self,
+        action_id: str,
+    ) -> RecoveryAction | None:
+
+        query = select(RecoveryAction).where(
+            RecoveryAction.id == action_id
+        )
+
+        return await self.db.scalar(query)
 
     async def _create_action(
         self,
