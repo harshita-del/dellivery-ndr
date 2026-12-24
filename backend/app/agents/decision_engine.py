@@ -38,7 +38,12 @@ def evaluate_intent(
 ) -> AgentDecision:
 
     context = context or {}
-    customer_message = (message or result.customer_message).strip().lower()
+    customer_message = (
+        (message or result.customer_message)
+        .strip()
+        .lower()
+        .rstrip(".,!?")
+    )
 
     pending_confirmation = context.get("pending_confirmation")
 
