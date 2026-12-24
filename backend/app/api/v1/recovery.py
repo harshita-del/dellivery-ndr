@@ -83,6 +83,12 @@ async def schedule_reattempt(
             detail=str(exc),
         )
 
+    except ShipmentNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        )
+
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
