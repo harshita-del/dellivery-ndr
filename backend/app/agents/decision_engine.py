@@ -1,13 +1,64 @@
+
 from app.agents.schemas import CustomerIntent, IntentResult
 from app.agents.decision_schema import AgentDecision, DecisionType
 
 
-def evaluate_intent(result: IntentResult) -> AgentDecision:
+AFFIRMATIVE_RESPONSES = {
+    "yes",
+    "yes please",
+    "yes, please",
+    "yeah",
+    "sure",
+    "okay",
+    "ok",
+    "confirm",
+    "confirmed",
+    "please do",
+    "go ahead",
+    "proceed",
+}
+
+NEGATIVE_RESPONSES = {
+    "no",
+    "no thanks",
+    "no, thanks",
+    "don't",
+    "do not",
+    "cancel",
+    "not now",
+}
+
+
+def evaluate_intent(
+    result: IntentResult,
+    context: dict | None = None,
+) -> AgentDecision:
+
+    context = context or {}
+
+    message = result.customer_message.strip().lower()
+    pending_confirmation = context.get("pending_confirmation")
+
+    # Handle confirmation only if the server has a pending request.
+    if pending_confirmation:
+        if message in AFFIRMATIVE_RESPONSES:
+            return AgentDecision(
+                decision=DecisionType.CONFIRMED,
+                response_message="Thank you. Your confirmation has been received. I'll process your request.",
+                requires_customer_confirmation=False,
+            )
+
+        if message in NEGATIVE_RESPONSES:
+            return AgentDecision(
+                decision=DecisionType.NO_ACTION,
+                response_message="No problem. I won't proceed with that request.",
+                requires_customer_confirmation=False,
+            )
 
     if result.confidence < 0.65:
         return AgentDecision(
             decision=DecisionType.HUMAN_HANDOFF,
-            response_message="I'm not fully sure I understood. Let me connect you with our support team."
+            response_message="I'm not fully sure I understood. Let me connect you with our support team.",
         )
 
     if result.intent == CustomerIntent.REATTEMPT:
@@ -15,12 +66,12 @@ def evaluate_intent(result: IntentResult) -> AgentDecision:
             return AgentDecision(
                 decision=DecisionType.ASK_DETAILS,
                 response_message="When would you prefer your delivery?",
-                missing_fields=["requested_date", "requested_slot"]
+                missing_fields=["requested_date", "requested_slot"],
             )
 
         return AgentDecision(
             decision=DecisionType.ASK_CONFIRMATION,
-            response_message=f"Would you like us to schedule delivery for {result.requested_date}, {result.requested_slot}?"
+            response_message=f"Would you like us to schedule delivery for {result.requested_date}, {result.requested_slot}?",
         )
 
     if result.intent == CustomerIntent.ADDRESS_UPDATE:
@@ -28,18 +79,18 @@ def evaluate_intent(result: IntentResult) -> AgentDecision:
             return AgentDecision(
                 decision=DecisionType.ASK_DETAILS,
                 response_message="Please share your complete new address and 6-digit pincode.",
-                missing_fields=["new_address", "new_pincode"]
+                missing_fields=["new_address", "new_pincode"],
             )
 
         return AgentDecision(
             decision=DecisionType.ASK_CONFIRMATION,
-            response_message="Would you like us to update your delivery address?"
+            response_message="Would you like us to update your delivery address?",
         )
 
     if result.intent == CustomerIntent.PREPAID_CONVERSION:
         return AgentDecision(
             decision=DecisionType.ASK_CONFIRMATION,
-            response_message="Would you like to convert this order from cash on delivery to prepaid?"
+            response_message="Would you like to convert this order from cash on delivery to prepaid?",
         )
 
     if result.intent in {
@@ -48,23 +99,23 @@ def evaluate_intent(result: IntentResult) -> AgentDecision:
     }:
         return AgentDecision(
             decision=DecisionType.HUMAN_HANDOFF,
-            response_message="I'll connect you with our support team to help with this request."
+            response_message="I'll connect you with our support team to help with this request.",
         )
 
     if result.intent == CustomerIntent.TRACK_ORDER:
         return AgentDecision(
             decision=DecisionType.EXECUTE,
             response_message="I'll check the latest status of your shipment.",
-            requires_customer_confirmation=False
+            requires_customer_confirmation=False,
         )
 
     if result.intent == CustomerIntent.HUMAN_SUPPORT:
         return AgentDecision(
             decision=DecisionType.HUMAN_HANDOFF,
-            response_message="I'll connect you with our support team."
+            response_message="I'll connect you with our support team.",
         )
 
     return AgentDecision(
         decision=DecisionType.NO_ACTION,
-        response_message="I'm here to help with your delivery. Could you tell me what you need assistance with?"
+        response_message="I'm here to help with your delivery. Could you tell me what you need assistance with?",
     )
