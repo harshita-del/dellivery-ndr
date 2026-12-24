@@ -1,10 +1,14 @@
 from enum import Enum
 
+
+from enum import Enum
+
 from pydantic import BaseModel, Field
 
 
 class DecisionType(str, Enum):
     EXECUTE = "execute"
+    CONFIRMED = "confirmed"
     ASK_DETAILS = "ask_details"
     ASK_CONFIRMATION = "ask_confirmation"
     HUMAN_HANDOFF = "human_handoff"
