@@ -9,7 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Brand, Shipment, RecoveryAction
 from app.integrations.tms.client import TMSClient
 from app.integrations.tms.recovery import TMSRecoveryService
-from app.services.recovery.exceptions import RecoveryConflictError
+from app.services.recovery.exceptions import (
+    RecoveryConflictError,
+    ShipmentNotFoundError,
+)
 
 class RecoveryService:
     def __init__(
