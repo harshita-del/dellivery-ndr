@@ -57,7 +57,7 @@ def test_reattempt_endpoint_success():
 def test_reattempt_endpoint_validation_error():
     service = SimpleNamespace(
         schedule_reattempt=AsyncMock(
-            side_effect=ValueError("Shipment not found.")
+            side_effect=ValueError("Invalid recovery request.")
         )
     )
 
