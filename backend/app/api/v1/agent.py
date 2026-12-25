@@ -67,15 +67,12 @@ async def handle_message(
 
         context = conversation.context or {}
 
-               # Step 4: Handle repeated confirmations using database records.
+        # Step 4: Handle repeated confirmations using database records.
         normalized_message = (
             request.message.strip().lower().rstrip(".,!?")
         )
 
-        if (
-            normalized_message in AFFIRMATIVE_RESPONSES
-            and not context.get("pending_confirmation")
-        ):
+        if normalized_message in AFFIRMATIVE_RESPONSES:
             completed_result = await db.execute(
                 select(RecoveryAction)
                 .where(
