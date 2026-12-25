@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import time
 from collections import deque
 from email.utils import parsedate_to_datetime
@@ -16,10 +16,12 @@ class TMSClient:
     MAX_RETRIES = 3
     REQUESTS_PER_MINUTE = 30
 
-    def __init__(self):
+    def __init__(self, api_key: str | None = None):
+        resolved_api_key = api_key or settings.TMS_API_KEY
+
         self.base_url = settings.TMS_BASE_URL.rstrip("/")
         self.headers = {
-            "Authorization": f"Bearer {settings.TMS_API_KEY}",
+            "Authorization": f"Bearer {resolved_api_key}",
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
