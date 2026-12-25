@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Dellivery NDR Recovery Engine"
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
-    DEBUG: bool = True
+    EVAL_ENABLED: bool = False
 
     TMS_BASE_URL: str = "https://d2fx6o52qv8n2b.cloudfront.net"
     TMS_API_KEY: str
