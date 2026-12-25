@@ -41,11 +41,15 @@ class TMSNDRService:
             if awb:
                 params["awb"] = awb
 
+            print(f"Fetching TMS NDR page {page}...", flush=True)
+
             response = await self.client.request(
                 "GET",
                 "/v1/ndr",
                 params=params,
             )
+
+            print(f"TMS NDR page {page} response received.", flush=True)
 
             if not isinstance(response, dict):
                 raise ValueError("Unexpected TMS NDR response format.")
@@ -58,5 +62,10 @@ class TMSNDRService:
             all_ndrs.extend(records)
 
             page = response.get("next_page")
+
+            print(
+                f"Fetched {len(records)} records. Next page: {page}",
+                flush=True,
+            )
 
         return all_ndrs

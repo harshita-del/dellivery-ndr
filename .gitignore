@@ -1,14 +1,14 @@
-# Environment variables and secrets
+﻿# Secrets
 .env
 .env.*
 !.env.example
 
-# Python environments
-.conda/
-venv/
-.venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+.conda/
 
 # IDE
 .vscode/
@@ -24,3 +24,5 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+/backend/.env

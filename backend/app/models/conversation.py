@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     DateTime,
     ForeignKey,
     String,
@@ -59,4 +60,10 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="conversation",
         cascade="all, delete-orphan",
         order_by="Message.created_at",
+    )
+
+    context: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        default=dict,
     )

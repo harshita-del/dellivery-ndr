@@ -86,20 +86,32 @@ class NDRIngestionService:
                     "message": "NDR event already ingested.",
                 }
 
-            # Find or create brand.
+            # Find or create brand safely under concurrent ingestion.
             brand_slug = self._create_slug(str(brand_name))
 
-            brand = await self.db.scalar(
-                select(Brand).where(Brand.slug == brand_slug)
-            )
-
-            if not brand:
-                brand = Brand(
+            brand_insert = (
+                insert(Brand)
+                .values(
                     name=str(brand_name),
                     slug=brand_slug,
                 )
-                self.db.add(brand)
-                await self.db.flush()
+                .on_conflict_do_nothing(
+                    index_elements=[Brand.slug]
+                )
+                .returning(Brand.id)
+            )
+
+            brand_id = await self.db.scalar(brand_insert)
+
+            if brand_id is None:
+                brand_id = await self.db.scalar(
+                    select(Brand.id).where(Brand.slug == brand_slug)
+                )
+
+            brand = await self.db.get(Brand, brand_id)
+
+            if brand is None:
+                raise RuntimeError("Brand creation or retrieval failed.")
 
             # Find or create shipment.
             shipment = await self.db.scalar(
