@@ -72,7 +72,10 @@ async def handle_message(
             request.message.strip().lower().rstrip(".,!?")
         )
 
-        if normalized_message in AFFIRMATIVE_RESPONSES:
+        if (
+            normalized_message in AFFIRMATIVE_RESPONSES
+            and not context.get("pending_confirmation")
+        ):
             completed_result = await db.execute(
                 select(RecoveryAction)
                 .where(
