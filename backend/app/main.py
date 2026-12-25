@@ -9,6 +9,7 @@ from app.api.v1.ndr import router as ndr_router
 from app.api.v1.shipments import router as shipments_router
 from app.api.v1.agent import router as agent_router
 from app.api.v1.recovery import router as recovery_router
+from app.api.v1.ops import router as ops_router
 
 from fastapi.middleware.cors import CORSMiddleware
 
