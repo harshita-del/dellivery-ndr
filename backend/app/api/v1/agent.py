@@ -1,14 +1,15 @@
+
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
-from app.agents.decision_engine import AFFIRMATIVE_RESPONSES
 
 from app.agents.api_schema import (
     AgentMessageRequest,
     AgentMessageResponse,
 )
+from app.agents.decision_engine import AFFIRMATIVE_RESPONSES
 from app.agents.orchestrator import process_message
 from app.db.session import get_db
 from app.integrations.tms.client import TMSClient
@@ -63,7 +64,39 @@ async def handle_message(
 
         context = conversation.context or {}
 
-        # Step 4: Process message using AI agents.
+        # Step 4: Handle repeated confirmations.
+        normalized_message = (
+            request.message.strip().lower().rstrip(".,!?")
+        )
+
+        if (
+            context.get("last_decision") == "executed"
+            and normalized_message in AFFIRMATIVE_RESPONSES
+        ):
+            response_message = context.get(
+                "last_action_message",
+                "Your delivery reattempt has already been successfully scheduled.",
+            )
+
+            await conversation_service.add_message(
+                conversation_id=conversation.id,
+                sender="agent",
+                content=response_message,
+            )
+
+            await db.commit()
+
+            return AgentMessageResponse(
+                conversation_id=conversation.id,
+                intent=context.get("last_action_type", "reattempt"),
+                confidence=1.0,
+                decision="confirmed",
+                response_message=response_message,
+                missing_fields=[],
+                requires_customer_confirmation=False,
+            )
+
+        # Step 5: Process message using AI agents.
         result = await run_in_threadpool(
             process_message,
             request.message,
@@ -73,7 +106,7 @@ async def handle_message(
         intent_result = result.intent_result
         decision = result.decision
 
-        # Step 5: Collect extracted information.
+        # Step 6: Collect extracted information.
         collected_fields = dict(
             context.get("collected_fields", {})
         )
@@ -94,7 +127,7 @@ async def handle_message(
 
         response_message = decision.response_message
 
-        # Step 6: Handle confirmation request.
+        # Step 7: Handle confirmation request.
         if decision.decision.value == "ask_confirmation":
             new_context = {
                 "pending_intent": intent_result.intent.value,
@@ -106,15 +139,17 @@ async def handle_message(
                 "last_decision": "ask_confirmation",
             }
 
-        # Step 7: Execute customer-confirmed action.
+        # Step 8: Execute customer-confirmed action.
         elif decision.decision.value == "confirmed":
-            # Return the previous success result if already executed.
+
+            # Do not execute an already completed action again.
             if context.get("last_decision") == "executed":
-                response_message = (
-                    "Your delivery reattempt has already been "
-                    "successfully scheduled."
+                response_message = context.get(
+                    "last_action_message",
+                    "Your delivery reattempt has already been successfully scheduled.",
                 )
                 new_context = dict(context)
+
             else:
                 pending = context.get("pending_confirmation")
 
@@ -159,8 +194,7 @@ async def handle_message(
                         detail="Approved delivery date must use YYYY-MM-DD format.",
                     ) from exc
 
-                # Stable key prevents duplicate execution
-                # for the same conversation.
+                # Stable key prevents duplicate execution.
                 idempotency_key = (
                     f"agent-reattempt-{conversation.id}"
                 )
@@ -191,18 +225,18 @@ async def handle_message(
                 )
 
                 new_context = {
-    "last_decision": "executed",
-    "last_action_id": str(action.id),
-    "last_action_status": action.status,
-    "last_action_type": "reattempt",
-    "last_action_message": response_message,
-    "last_action_payload": {
-        "date": attempt_date.isoformat(),
-        "slot": requested_slot,
-    },
-}
+                    "last_decision": "executed",
+                    "last_action_id": str(action.id),
+                    "last_action_status": action.status,
+                    "last_action_type": "reattempt",
+                    "last_action_message": response_message,
+                    "last_action_payload": {
+                        "date": attempt_date.isoformat(),
+                        "slot": requested_slot,
+                    },
+                }
 
-        # Step 8: Ask customer for missing information.
+        # Step 9: Ask customer for missing information.
         elif decision.decision.value == "ask_details":
             new_context = {
                 "pending_intent": intent_result.intent.value,
@@ -210,17 +244,17 @@ async def handle_message(
                 "last_decision": "ask_details",
             }
 
-        # Step 9: Handle other intents.
+        # Step 10: Handle other intents.
         else:
             new_context = {}
 
-        # Step 10: Update conversation context.
+        # Step 11: Update conversation context.
         await conversation_service.update_context(
             conversation,
             new_context,
         )
 
-        # Step 11: Save agent response.
+        # Step 12: Save agent response.
         await conversation_service.add_message(
             conversation_id=conversation.id,
             sender="agent",
@@ -229,7 +263,7 @@ async def handle_message(
 
         await db.commit()
 
-        # Step 12: Return API response.
+        # Step 13: Return API response.
         return AgentMessageResponse(
             conversation_id=conversation.id,
             intent=intent_result.intent.value,
