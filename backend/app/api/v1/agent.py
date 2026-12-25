@@ -110,7 +110,22 @@ async def handle_message(
         # Step 7: Execute customer-confirmed action.
         elif decision.decision.value == "confirmed":
 
-            pending = context.get("pending_confirmation")
+    # Return the previous success result if already executed.
+            if context.get("last_decision") == "executed":
+                response_message = (
+                "Your delivery reattempt has already been "
+                "successfully scheduled."
+                    )
+                new_context = context
+
+            else:
+                pending = context.get("pending_confirmation")
+
+                if not pending:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="No pending confirmation found.",
+                    )
 
             if not pending:
                 raise HTTPException(
