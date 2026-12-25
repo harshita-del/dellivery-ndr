@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     EVAL_ENABLED: bool = False
-
+    EVAL_ENCRYPTION_KEY: str | None = None
+    
     TMS_BASE_URL: str = "https://d2fx6o52qv8n2b.cloudfront.net"
     TMS_API_KEY: str
     TMS_TIMEOUT_SECONDS: int = 20
