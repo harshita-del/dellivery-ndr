@@ -77,7 +77,7 @@ async def handle_message(
                 select(RecoveryAction)
                 .where(
                     RecoveryAction.shipment_id == shipment.id,
-                    RecoveryAction.conversation_id == conversation.id,
+                    
                     RecoveryAction.action_type == "reattempt",
                     RecoveryAction.status == "success",
                 )
