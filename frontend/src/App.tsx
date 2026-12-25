@@ -24,7 +24,7 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [lookingUp, setLookingUp] = useState(false)
   const [error, setError] = useState('')
-  const [conversationStarted, setConversationStarted] = useState(false)
+  
 
   async function lookupShipment(e: FormEvent) {
     e.preventDefault()
@@ -34,7 +34,7 @@ function App() {
     setError('')
     setShipment(null)
     setMessages([])
-    setConversationStarted(false)
+   
 
     try {
       const result = await getShipment(brand.trim(), awb.trim())
@@ -67,7 +67,7 @@ function App() {
         channel: 'web_chat',
       })
 
-      setConversationStarted(true)
+      
       setMessages(prev => [...prev, {
         sender: 'agent',
         content: result.response_message,
@@ -91,7 +91,7 @@ function App() {
     setMessages([])
     setAwb('')
     setError('')
-    setConversationStarted(false)
+    
   }
 
   const latestMessage = messages[messages.length - 1]
