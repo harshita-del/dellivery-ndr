@@ -38,6 +38,7 @@ app.include_router(ndr_router, prefix="/api/v1")
 app.include_router(shipments_router, prefix="/api/v1")
 app.include_router(recovery_router, prefix="/api/v1")
 app.include_router(agent_router, prefix="/api/v1")
+app.include_router(ops_router, prefix="/api/v1")
 
 @app.get("/health")
 async def health_check():
