@@ -1,16 +1,9 @@
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
-
-from datetime import date
-
-from app.integrations.tms.client import TMSClient
-from app.services.recovery.service import RecoveryService
-from app.services.recovery.exceptions import (
-    RecoveryConflictError,
-    ShipmentNotFoundError,
-)
 
 from app.agents.api_schema import (
     AgentMessageRequest,
@@ -18,8 +11,14 @@ from app.agents.api_schema import (
 )
 from app.agents.orchestrator import process_message
 from app.db.session import get_db
+from app.integrations.tms.client import TMSClient
 from app.services.shipment_retrieval import ShipmentRetrievalService
 from app.services.conversation_service import ConversationService
+from app.services.recovery.service import RecoveryService
+from app.services.recovery.exceptions import (
+    RecoveryConflictError,
+    ShipmentNotFoundError,
+)
 
 
 router = APIRouter(prefix="/agent", tags=["Agent"])
@@ -31,6 +30,7 @@ async def handle_message(
     db: AsyncSession = Depends(get_db),
 ):
     try:
+        # Step 1: Retrieve shipment.
         shipment_service = ShipmentRetrievalService(db)
 
         shipment = await shipment_service.get_shipment(
@@ -44,6 +44,7 @@ async def handle_message(
                 detail="Shipment not found.",
             )
 
+        # Step 2: Get or create conversation.
         conversation_service = ConversationService(db)
 
         conversation = (
@@ -53,6 +54,7 @@ async def handle_message(
             )
         )
 
+        # Step 3: Save customer message.
         await conversation_service.add_message(
             conversation_id=conversation.id,
             sender="customer",
@@ -61,6 +63,7 @@ async def handle_message(
 
         context = conversation.context or {}
 
+        # Step 4: Process message using AI agents.
         result = await run_in_threadpool(
             process_message,
             request.message,
@@ -70,6 +73,7 @@ async def handle_message(
         intent_result = result.intent_result
         decision = result.decision
 
+        # Step 5: Collect extracted information.
         collected_fields = dict(
             context.get("collected_fields", {})
         )
@@ -88,7 +92,11 @@ async def handle_message(
             if field in extracted_fields:
                 collected_fields[field] = extracted_fields[field]
 
+        response_message = decision.response_message
+
+        # Step 6: Handle confirmation request.
         if decision.decision.value == "ask_confirmation":
+
             new_context = {
                 "pending_intent": intent_result.intent.value,
                 "collected_fields": collected_fields,
@@ -99,40 +107,125 @@ async def handle_message(
                 "last_decision": "ask_confirmation",
             }
 
+        # Step 7: Execute customer-confirmed action.
         elif decision.decision.value == "confirmed":
-            # Preserve the approved action details.
-            # Execution will be added in the next step.
-            new_context = context
 
+            pending = context.get("pending_confirmation")
+
+            if not pending:
+                raise HTTPException(
+                    status_code=400,
+                    detail="No pending confirmation found.",
+                )
+
+            if pending.get("intent") != "reattempt":
+                raise HTTPException(
+                    status_code=400,
+                    detail="This confirmed action is not supported yet.",
+                )
+
+            approved_fields = pending.get(
+                "collected_fields",
+                {},
+            )
+
+            requested_date = approved_fields.get(
+                "requested_date"
+            )
+
+            requested_slot = approved_fields.get(
+                "requested_slot"
+            )
+
+            if not requested_date or not requested_slot:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Approved delivery date or slot is missing.",
+                )
+
+            try:
+                attempt_date = date.fromisoformat(
+                    requested_date
+                )
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Approved delivery date must use YYYY-MM-DD format.",
+                ) from exc
+
+            # Stable key prevents duplicate execution
+            # for the same conversation.
+            idempotency_key = (
+                f"agent-reattempt-{conversation.id}"
+            )
+
+            async with TMSClient() as client:
+
+                recovery_service = RecoveryService(
+                    db,
+                    client,
+                )
+
+                action = await recovery_service.schedule_reattempt(
+                    brand_slug=request.brand_slug,
+                    awb=request.awb,
+                    attempt_date=attempt_date,
+                    slot=requested_slot,
+                    note=(
+                        "Customer-confirmed delivery reattempt "
+                        "via agent"
+                    ),
+                    idempotency_key=idempotency_key,
+                    conversation_id=conversation.id,
+                )
+
+            response_message = (
+                f"Your delivery reattempt has been successfully "
+                f"scheduled for {attempt_date.isoformat()}, "
+                f"{requested_slot}."
+            )
+
+            new_context = {
+                "last_decision": "executed",
+                "last_action_id": str(action.id),
+                "last_action_status": action.status,
+            }
+
+        # Step 8: Ask customer for missing information.
         elif decision.decision.value == "ask_details":
+
             new_context = {
                 "pending_intent": intent_result.intent.value,
                 "collected_fields": collected_fields,
                 "last_decision": "ask_details",
             }
 
+        # Step 9: Handle other intents.
         else:
             new_context = {}
 
+        # Step 10: Update conversation context.
         await conversation_service.update_context(
             conversation,
             new_context,
         )
 
+        # Step 11: Save agent response.
         await conversation_service.add_message(
             conversation_id=conversation.id,
             sender="agent",
-            content=decision.response_message,
+            content=response_message,
         )
 
         await db.commit()
 
+        # Step 12: Return API response.
         return AgentMessageResponse(
             conversation_id=conversation.id,
             intent=intent_result.intent.value,
             confidence=intent_result.confidence,
             decision=decision.decision.value,
-            response_message=decision.response_message,
+            response_message=response_message,
             missing_fields=decision.missing_fields,
             requires_customer_confirmation=(
                 decision.requires_customer_confirmation
@@ -142,6 +235,27 @@ async def handle_message(
     except HTTPException:
         await db.rollback()
         raise
+
+    except RecoveryConflictError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+
+    except ShipmentNotFoundError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        ) from exc
+
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
 
     except Exception as exc:
         await db.rollback()
