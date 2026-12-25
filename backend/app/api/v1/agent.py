@@ -190,10 +190,16 @@ async def handle_message(
                 )
 
                 new_context = {
-                    "last_decision": "executed",
-                    "last_action_id": str(action.id),
-                    "last_action_status": action.status,
-                }
+    "last_decision": "executed",
+    "last_action_id": str(action.id),
+    "last_action_status": action.status,
+    "last_action_type": "reattempt",
+    "last_action_message": response_message,
+    "last_action_payload": {
+        "date": attempt_date.isoformat(),
+        "slot": requested_slot,
+    },
+}
 
         # Step 8: Ask customer for missing information.
         elif decision.decision.value == "ask_details":
