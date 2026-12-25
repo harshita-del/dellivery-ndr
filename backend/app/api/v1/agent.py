@@ -1,4 +1,3 @@
-
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -96,7 +95,6 @@ async def handle_message(
 
         # Step 6: Handle confirmation request.
         if decision.decision.value == "ask_confirmation":
-
             new_context = {
                 "pending_intent": intent_result.intent.value,
                 "collected_fields": collected_fields,
@@ -109,15 +107,13 @@ async def handle_message(
 
         # Step 7: Execute customer-confirmed action.
         elif decision.decision.value == "confirmed":
-
-    # Return the previous success result if already executed.
+            # Return the previous success result if already executed.
             if context.get("last_decision") == "executed":
                 response_message = (
-                "Your delivery reattempt has already been "
-                "successfully scheduled."
-                    )
-                new_context = context
-
+                    "Your delivery reattempt has already been "
+                    "successfully scheduled."
+                )
+                new_context = dict(context)
             else:
                 pending = context.get("pending_confirmation")
 
@@ -127,88 +123,80 @@ async def handle_message(
                         detail="No pending confirmation found.",
                     )
 
-            if not pending:
-                raise HTTPException(
-                    status_code=400,
-                    detail="No pending confirmation found.",
+                if pending.get("intent") != "reattempt":
+                    raise HTTPException(
+                        status_code=400,
+                        detail="This confirmed action is not supported yet.",
+                    )
+
+                approved_fields = pending.get(
+                    "collected_fields",
+                    {},
                 )
 
-            if pending.get("intent") != "reattempt":
-                raise HTTPException(
-                    status_code=400,
-                    detail="This confirmed action is not supported yet.",
+                requested_date = approved_fields.get(
+                    "requested_date"
                 )
 
-            approved_fields = pending.get(
-                "collected_fields",
-                {},
-            )
-
-            requested_date = approved_fields.get(
-                "requested_date"
-            )
-
-            requested_slot = approved_fields.get(
-                "requested_slot"
-            )
-
-            if not requested_date or not requested_slot:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Approved delivery date or slot is missing.",
+                requested_slot = approved_fields.get(
+                    "requested_slot"
                 )
 
-            try:
-                attempt_date = date.fromisoformat(
-                    requested_date
-                )
-            except (ValueError, TypeError) as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Approved delivery date must use YYYY-MM-DD format.",
-                ) from exc
+                if not requested_date or not requested_slot:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Approved delivery date or slot is missing.",
+                    )
 
-            # Stable key prevents duplicate execution
-            # for the same conversation.
-            idempotency_key = (
-                f"agent-reattempt-{conversation.id}"
-            )
+                try:
+                    attempt_date = date.fromisoformat(
+                        requested_date
+                    )
+                except (ValueError, TypeError) as exc:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Approved delivery date must use YYYY-MM-DD format.",
+                    ) from exc
 
-            async with TMSClient() as client:
-
-                recovery_service = RecoveryService(
-                    db,
-                    client,
-                )
-
-                action = await recovery_service.schedule_reattempt(
-                    brand_slug=request.brand_slug,
-                    awb=request.awb,
-                    attempt_date=attempt_date,
-                    slot=requested_slot,
-                    note=(
-                        "Customer-confirmed delivery reattempt "
-                        "via agent"
-                    ),
-                    idempotency_key=idempotency_key,
-                    conversation_id=conversation.id,
+                # Stable key prevents duplicate execution
+                # for the same conversation.
+                idempotency_key = (
+                    f"agent-reattempt-{conversation.id}"
                 )
 
-            response_message = (
-                f"Your delivery reattempt has been successfully "
-                f"scheduled for {attempt_date.isoformat()}, "
-                f"{requested_slot}."
-            )
+                async with TMSClient() as client:
+                    recovery_service = RecoveryService(
+                        db,
+                        client,
+                    )
 
-            new_context = {
-                "last_decision": "executed",
-                "last_action_id": str(action.id),
-                "last_action_status": action.status,
-            }
+                    action = await recovery_service.schedule_reattempt(
+                        brand_slug=request.brand_slug,
+                        awb=request.awb,
+                        attempt_date=attempt_date,
+                        slot=requested_slot,
+                        note=(
+                            "Customer-confirmed delivery reattempt "
+                            "via agent"
+                        ),
+                        idempotency_key=idempotency_key,
+                        conversation_id=conversation.id,
+                    )
+
+                response_message = (
+                    f"Your delivery reattempt has been successfully "
+                    f"scheduled for {attempt_date.isoformat()}, "
+                    f"{requested_slot}."
+                )
+
+                new_context = {
+                    "last_decision": "executed",
+                    "last_action_id": str(action.id),
+                    "last_action_status": action.status,
+                }
 
         # Step 8: Ask customer for missing information.
         elif decision.decision.value == "ask_details":
-
             new_context = {
                 "pending_intent": intent_result.intent.value,
                 "collected_fields": collected_fields,
