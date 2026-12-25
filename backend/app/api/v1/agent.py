@@ -1,6 +1,9 @@
 
 from datetime import date
 
+from sqlalchemy import select
+from app.models.recovery_action import RecoveryAction
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -64,38 +67,75 @@ async def handle_message(
 
         context = conversation.context or {}
 
-        # Step 4: Handle repeated confirmations.
+               # Step 4: Handle repeated confirmations using database records.
         normalized_message = (
             request.message.strip().lower().rstrip(".,!?")
         )
 
-        if (
-            context.get("last_decision") == "executed"
-            and normalized_message in AFFIRMATIVE_RESPONSES
-        ):
-            response_message = context.get(
-                "last_action_message",
-                "Your delivery reattempt has already been successfully scheduled.",
+        if normalized_message in AFFIRMATIVE_RESPONSES:
+            completed_result = await db.execute(
+                select(RecoveryAction)
+                .where(
+                    RecoveryAction.shipment_id == shipment.id,
+                    RecoveryAction.conversation_id == conversation.id,
+                    RecoveryAction.action_type == "reattempt",
+                    RecoveryAction.status == "success",
+                )
+                .order_by(RecoveryAction.executed_at.desc())
+                .limit(1)
             )
 
-            await conversation_service.add_message(
-                conversation_id=conversation.id,
-                sender="agent",
-                content=response_message,
-            )
+            completed_action = completed_result.scalar_one_or_none()
 
-            await db.commit()
+            if completed_action:
+                action_payload = completed_action.action_payload or {}
 
-            return AgentMessageResponse(
-                conversation_id=conversation.id,
-                intent=context.get("last_action_type", "reattempt"),
-                confidence=1.0,
-                decision="confirmed",
-                response_message=response_message,
-                missing_fields=[],
-                requires_customer_confirmation=False,
-            )
+                scheduled_date = action_payload.get("date")
+                scheduled_slot = action_payload.get("slot")
 
+                if scheduled_date and scheduled_slot:
+                    response_message = (
+                        "Your delivery reattempt has already been "
+                        f"successfully scheduled for {scheduled_date}, "
+                        f"{scheduled_slot}."
+                    )
+                else:
+                    response_message = (
+                        "Your delivery reattempt has already been "
+                        "successfully scheduled."
+                    )
+
+                new_context = {
+                    **context,
+                    "last_decision": "executed",
+                    "last_action_id": str(completed_action.id),
+                    "last_action_status": completed_action.status,
+                    "last_action_type": "reattempt",
+                    "last_action_message": response_message,
+                }
+
+                await conversation_service.update_context(
+                    conversation,
+                    new_context,
+                )
+
+                await conversation_service.add_message(
+                    conversation_id=conversation.id,
+                    sender="agent",
+                    content=response_message,
+                )
+
+                await db.commit()
+
+                return AgentMessageResponse(
+                    conversation_id=conversation.id,
+                    intent="reattempt",
+                    confidence=1.0,
+                    decision="confirmed",
+                    response_message=response_message,
+                    missing_fields=[],
+                    requires_customer_confirmation=False,
+                )
         # Step 5: Process message using AI agents.
         result = await run_in_threadpool(
             process_message,
