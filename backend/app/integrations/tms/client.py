@@ -1,8 +1,9 @@
-﻿import asyncio
+
+import asyncio
 import time
 from collections import deque
-from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -17,7 +18,12 @@ class TMSClient:
     REQUESTS_PER_MINUTE = 30
 
     def __init__(self, api_key: str | None = None):
-        resolved_api_key = api_key or settings.TMS_API_KEY
+        resolved_api_key = (
+            settings.TMS_API_KEY if api_key is None else api_key
+        )
+
+        if not isinstance(resolved_api_key, str) or not resolved_api_key.strip():
+            raise ValueError("TMS API key cannot be empty.")
 
         self.base_url = settings.TMS_BASE_URL.rstrip("/")
         self.headers = {
@@ -42,14 +48,19 @@ class TMSClient:
                 now = time.monotonic()
 
                 # Remove requests older than 60 seconds.
-                while self.request_times and now - self.request_times[0] >= 60:
+                while (
+                    self.request_times
+                    and now - self.request_times[0] >= 60
+                ):
                     self.request_times.popleft()
 
                 if len(self.request_times) < self.REQUESTS_PER_MINUTE:
                     self.request_times.append(now)
                     return
 
-                wait_time = 60 - (now - self.request_times[0])
+                wait_time = 60 - (
+                    now - self.request_times[0]
+                )
                 await asyncio.sleep(wait_time)
 
     @staticmethod
@@ -64,12 +75,17 @@ class TMSClient:
         except ValueError:
             try:
                 retry_time = parsedate_to_datetime(value)
+
                 if retry_time.tzinfo is None:
-                    retry_time = retry_time.replace(tzinfo=timezone.utc)
+                    retry_time = retry_time.replace(
+                        tzinfo=timezone.utc
+                    )
 
                 return max(
                     0.0,
-                    (retry_time - datetime.now(timezone.utc)).total_seconds(),
+                    (
+                        retry_time - datetime.now(timezone.utc)
+                    ).total_seconds(),
                 )
             except (TypeError, ValueError):
                 return 2.0
@@ -100,12 +116,14 @@ class TMSClient:
                     headers=headers,
                 )
 
-                # TMS rate limit: wait for the server's instruction.
+                # TMS rate limit.
                 if response.status_code == 429:
                     if attempt == self.MAX_RETRIES:
                         response.raise_for_status()
 
-                    await asyncio.sleep(self._retry_after(response))
+                    await asyncio.sleep(
+                        self._retry_after(response)
+                    )
                     continue
 
                 # Retry temporary server errors.
@@ -123,13 +141,18 @@ class TMSClient:
 
                 return response.json()
 
-            except (httpx.TimeoutException, httpx.TransportError):
+            except (
+                httpx.TimeoutException,
+                httpx.TransportError,
+            ):
                 if attempt == self.MAX_RETRIES:
                     raise
 
                 await asyncio.sleep(2 ** attempt)
 
-        raise RuntimeError("TMS request failed after all retries")
+        raise RuntimeError(
+            "TMS request failed after all retries"
+        )
 
     async def close(self):
         await self.client.aclose()
@@ -137,5 +160,10 @@ class TMSClient:
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, exc_type, exc_value, traceback):
+    async def __aexit__(
+        self,
+        exc_type,
+        exc_value,
+        traceback,
+    ):
         await self.close()
