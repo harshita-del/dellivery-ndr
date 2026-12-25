@@ -51,3 +51,24 @@ export function sendAgentMessage(
     },
   )
 }
+
+export type OpsDashboard = {
+  metrics: {
+    total_shipments: number
+    total_ndrs: number
+    successful_recoveries: number
+    pending_recoveries: number
+    failed_recoveries: number
+  }
+  recent_shipments: {
+    awb: string
+    customer_name: string
+    status: string
+    brand: string
+    ndr_count: number
+  }[]
+}
+
+export function getOpsDashboard(): Promise<OpsDashboard> {
+  return request<OpsDashboard>('/api/v1/ops/dashboard')
+}
