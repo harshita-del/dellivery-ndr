@@ -1,4 +1,19 @@
 
+import { useState, useEffect, type FormEvent } from 'react'
+import {
+  Package, Truck, Send, Bot, User, ShieldCheck,
+  MapPin, Clock, ArrowRight, RefreshCw, MessageCircle,
+  LayoutDashboard, MessageSquare, TrendingUp, AlertCircle,
+} from 'lucide-react'
+import {
+  getShipment,
+  sendAgentMessage,
+  getOpsDashboard,
+} from './services/api'
+import type { Shipment } from './types'
+import type { OpsDashboard } from './services/api'
+import './App.css'
+
 import { useState, type FormEvent } from 'react'
 import {
   Package, Truck, Send, Bot, User, ShieldCheck,
