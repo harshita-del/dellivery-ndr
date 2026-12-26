@@ -1,14 +1,13 @@
+
 import hashlib
 import re
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.agents.api_schema import AgentMessageResponse
-from app.agents.decision_schema import DecisionType
 from app.agents.decision_engine import (
     classify_confirmation,
     evaluate_intent,
@@ -19,42 +18,6 @@ from app.models.recovery_action import RecoveryAction
 from app.services.conversation_service import ConversationService
 from app.services.recovery.service import RecoveryService
 from app.services.recovery.exceptions import RecoveryConflictError
-
-
-# A reply to a confirmation prompt that names a new day or slot is a change request.
-CHANGE_REQUEST = re.compile(
-    r"\b(morning|afternoon|evening|today|tomorrow|monday|tuesday|wednesday|"
-    r"thursday|friday|saturday|sunday|\d{1,2}(st|nd|rd|th)|\d{4}-\d{2}-\d{2})\b",
-    re.IGNORECASE,
-)
-
-
-def reattempt_problem(requested_date: str, requested_slot: str):
-    """Return (field, message) if the TMS would reject this date or slot."""
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-
-    try:
-        day = date.fromisoformat(requested_date)
-    except ValueError:
-        return "requested_date", "Which day would you like? For example, Monday."
-
-    if day < today or day > today + timedelta(days=3):
-        return "requested_date", (
-            "We can only schedule from today up to 3 days ahead. "
-            "Which day would you like?"
-        )
-
-    if day.weekday() == 6:
-        return "requested_date", (
-            "We don't deliver on Sundays. Which other day would you like?"
-        )
-
-    if requested_slot.strip().lower() not in {"morning", "afternoon", "evening"}:
-        return "requested_slot", (
-            "Which slot would you prefer: morning, afternoon, or evening?"
-        )
-
-    return None
 
 
 class AgentMessageService:
@@ -98,17 +61,17 @@ class AgentMessageService:
         action: RecoveryAction | None = None,
     ) -> None:
         new_context = {
-        **context,
-        "last_decision": decision,
-    }
+            **context,
+            "last_decision": decision,
+        }
 
         # Clear stale confirmation state once the request is no longer awaiting approval.
         if decision != "awaiting_confirmation":
             for key in (
-                   "pending_confirmation",
-                   "pending_intent",
-                   "collected_fields",
-        ):
+                "pending_confirmation",
+                "pending_intent",
+                "collected_fields",
+            ):
                 new_context.pop(key, None)
 
         if action is not None:
@@ -315,8 +278,7 @@ class AgentMessageService:
                 requires_customer_confirmation=False,
             )
 
-        if not tms_api_key:
-            raise ValueError("TMS credentials are unavailable.")
+        # TMSClient falls back to settings.TMS_API_KEY when api_key is None.
 
         try:
             async with TMSClient(api_key=tms_api_key) as client:
@@ -427,17 +389,7 @@ class AgentMessageService:
             if key != "encrypted_tms_api_key"
         }
 
-        pending = agent_context.get("pending_confirmation")
-
-        if pending and (
-            classify_confirmation(message) is None
-            and CHANGE_REQUEST.search(message)
-        ):
-            # Drop the old proposal and read this message as an updated request.
-            agent_context.pop("pending_confirmation")
-            pending = None
-
-        if pending:
+        if agent_context.get("pending_confirmation"):
             return await self._process_pending_confirmation(
                 shipment=shipment,
                 conversation=conversation,
@@ -472,25 +424,6 @@ class AgentMessageService:
         ):
             if field in extracted_fields:
                 collected_fields[field] = extracted_fields[field]
-
-        if (
-            decision.decision == DecisionType.ASK_CONFIRMATION
-            and intent_result.intent.value == "reattempt"
-        ):
-            problem = reattempt_problem(
-                collected_fields["requested_date"],
-                collected_fields["requested_slot"],
-            )
-
-            if problem:
-                field, question = problem
-                collected_fields.pop(field)
-                decision = decision.model_copy(update={
-                    "decision": DecisionType.ASK_DETAILS,
-                    "response_message": question,
-                    "missing_fields": [field],
-                    "requires_customer_confirmation": False,
-                })
 
         response_message = decision.response_message
 
