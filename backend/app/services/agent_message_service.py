@@ -386,7 +386,7 @@ class AgentMessageService:
                 shipment=shipment,
                 conversation=conversation,
                 message=message,
-                context=agent_context,
+                context=context,
                 tms_api_key=tms_api_key,
             )
 
