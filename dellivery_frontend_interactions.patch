@@ -1,0 +1,218 @@
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index 1111111..2222222 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -14,6 +14,7 @@ import './App.css'
+ type ChatMessage = {
+   sender: 'customer' | 'agent'
+   content: string
++  intent?: string
+   decision?: string
+   confirmation?: boolean
+ }
+@@ -105,5 +106,6 @@ function App() {
+         sender: 'agent',
+         content: result.response_message,
++        intent: result.intent,
+         decision: result.decision,
+         confirmation: result.requires_customer_confirmation,
+       }])
+@@ -127,5 +129,15 @@ function App() {
+   const needsConfirmation =
+     latestMessage?.sender === 'agent' &&
+     latestMessage.confirmation === true
++
++  // These shortcuts send real customer messages through the existing agent API.
++  // Tracking is intentionally omitted until the backend returns actual TMS data.
++  const quickActions = [
++    { label: 'Reschedule delivery', prompt: 'I want to reschedule my delivery', icon: Clock },
++    { label: 'Request address change', prompt: 'I need help updating my delivery address', icon: MapPin },
++    { label: 'Request cancellation', prompt: 'I want to cancel my order', icon: Package },
++    { label: 'Talk to support', prompt: 'I want to talk to human support', icon: MessageCircle },
++  ]
++
+   return (
+@@ -303,6 +321,16 @@ function App() {
+                     {!lookingUp && <ArrowRight size={17} />}
+                   </button>
+                 </form>
++                <div className="sample-shipment-row">
++                  <span>Exploring the demo?</span>
++                  <button
++                    type="button"
++                    onClick={() => {
++                      setBrand('plum')
++                      setAwb('DLV0E65100001')
++                      setError('')
++                    }}
++                  >
++                    Fill sample shipment <ArrowRight size={13} />
++                  </button>
++                </div>
+                 <div className="privacy-note">
+                   <ShieldCheck size={15} />
+                   Your shipment information stays protected.
+@@ -415,7 +443,7 @@ function App() {
+                       >
+-                        Yes, confirm reattempt <ArrowRight size={16} />
++                        {latestMessage?.intent === 'reattempt' ? 'Yes, confirm reattempt' : 'Confirm and continue'} <ArrowRight size={16} />
+                       </button>
+                     </div>
+                   )}
++                  {messages.length === 1 && !loading && !needsConfirmation && (
++                    <div className="quick-actions">
++                      <div className="quick-actions-heading">
++                        <strong>What can I help you with?</strong>
++                        <span>Choose a request or type your own message.</span>
++                      </div>
++                      <div className="quick-actions-grid">
++                        {quickActions.map(({ label, prompt, icon: Icon }) => (
++                          <button
++                            type="button"
++                            className="quick-action"
++                            key={label}
++                            disabled={loading}
++                            onClick={() => void sendMessage(prompt)}
++                          >
++                            <Icon size={16} />
++                            <span>{label}</span>
++                            <ArrowRight className="quick-action-arrow" size={14} />
++                          </button>
++                        ))}
++                      </div>
++                      <p className="quick-actions-note">
++                        Requests requiring manual processing are routed to support.
++                      </p>
++                    </div>
++                  )}
+                   <form className="chat-input-area" onSubmit={handleSubmit}>
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index 3333333..4444444 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -740,4 +740,82 @@
+   .ops-metric-card strong {
+     font-size: 25px;
+   }
+ }
++
++/* Customer interaction enhancements */
++.sample-shipment-row {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  flex-wrap: wrap;
++  gap: 5px 8px;
++  margin-top: 15px;
++  color: #8b9690;
++  font-size: 11px;
++}
++
++.sample-shipment-row button {
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  border: 0;
++  padding: 3px 0;
++  background: transparent;
++  color: #16804f;
++  font: inherit;
++  font-weight: 800;
++  cursor: pointer;
++}
++
++.sample-shipment-row button:hover {
++  color: #106b40;
++  text-decoration: underline;
++}
++
++.quick-actions {
++  padding: 0 18px 16px;
++  background: #fbfcfb;
++}
++
++.quick-actions-heading {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  margin: 0 0 11px 35px;
++}
++
++.quick-actions-heading strong {
++  color: #34463c;
++  font-size: 11px;
++}
++
++.quick-actions-heading span,
++.quick-actions-note {
++  color: #89958e;
++  font-size: 10px;
++}
++
++.quick-actions-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 8px;
++}
++
++.quick-action {
++  display: flex;
++  align-items: center;
++  gap: 9px;
++  min-width: 0;
++  min-height: 45px;
++  padding: 10px 12px;
++  border: 1px solid #e2ebe5;
++  border-radius: 11px;
++  background: #fff;
++  color: #405348;
++  font-size: 10px;
++  font-weight: 750;
++  text-align: left;
++  cursor: pointer;
++  transition: border-color .18s ease, background .18s ease, transform .18s ease;
++}
++
++.quick-action:hover:not(:disabled) {
++  border-color: #8fc9a5;
++  background: #f3faf5;
++  transform: translateY(-1px);
++}
++
++.quick-action:focus-visible,
++.sample-shipment-row button:focus-visible {
++  outline: 3px solid rgba(22, 128, 79, .22);
++  outline-offset: 2px;
++}
++
++.quick-action:disabled {
++  cursor: not-allowed;
++  opacity: .55;
++}
++
++.quick-action > svg:first-child {
++  flex-shrink: 0;
++  color: #16804f;
++}
++
++.quick-action > span {
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++
++.quick-action-arrow {
++  flex-shrink: 0;
++  margin-left: auto;
++  color: #9aa69f;
++}
++
++.quick-actions-note {
++  margin: 9px 0 0 35px;
++  line-height: 1.45;
++}
++
++@media (max-width: 520px) {
++  .quick-actions-grid {
++    grid-template-columns: 1fr;
++  }
++}
