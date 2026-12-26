@@ -198,7 +198,7 @@ class AgentMessageService:
 
                 idempotency_key = (
                        f"agent-reattempt-{conversation.id}-"
-                       f"{attempt_date.isoformat()}-{requested_slot}"
+                       f"{attempt_date.isoformat()}-{requested_slot}-retry-1"
 )
 
                 async with TMSClient(api_key=tms_api_key) as client:
