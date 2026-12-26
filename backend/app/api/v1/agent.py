@@ -1,3 +1,4 @@
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,6 +7,7 @@ from app.agents.api_schema import (
     AgentMessageRequest,
     AgentMessageResponse,
 )
+from app.core.config import settings
 from app.db.session import get_db
 from app.services.shipment_retrieval import ShipmentRetrievalService
 from app.services.conversation_service import ConversationService
@@ -16,6 +18,7 @@ from app.services.recovery.exceptions import (
 )
 
 router = APIRouter(prefix="/agent", tags=["Agent"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/message", response_model=AgentMessageResponse)
@@ -48,6 +51,7 @@ async def handle_message(
             shipment=shipment,
             conversation=conversation,
             message=request.message,
+            tms_api_key=settings.TMS_API_KEY,
         )
 
     except HTTPException:
@@ -77,7 +81,8 @@ async def handle_message(
 
     except Exception as exc:
         await db.rollback()
+        logger.exception("Agent message failed")
         raise HTTPException(
             status_code=500,
-            detail=f"{type(exc).__name__}: {str(exc)}",
+            detail="Something went wrong on our side. Please try again in a moment.",
         ) from exc
