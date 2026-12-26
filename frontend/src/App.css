@@ -769,3 +769,72 @@
     font-size: 25px;
   }
 }
+
+/* Customer chat quick actions */
+
+.quick-actions {
+  padding: 5px 18px 16px 53px;
+  background: #fbfcfb;
+}
+
+.quick-actions-label {
+  margin: 0 0 10px;
+  color: #87938c;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.quick-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.quick-action-button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid #e2ebe5;
+  border-radius: 11px;
+  background: #fff;
+  color: #294b39;
+  font-size: 11px;
+  font-weight: 650;
+  text-align: left;
+  transition: border-color .2s, background .2s, transform .2s;
+}
+
+.quick-action-button svg:first-child {
+  flex-shrink: 0;
+  color: #16804f;
+}
+
+.quick-action-button svg:last-child {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: #9aa69f;
+}
+
+.quick-action-button:hover {
+  border-color: #16804f;
+  background: #f2faf5;
+  transform: translateY(-2px);
+}
+
+.quick-action-button:focus-visible {
+  outline: 2px solid #16804f;
+  outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .quick-actions {
+    padding-left: 18px;
+  }
+
+  .quick-actions-grid {
+    grid-template-columns: 1fr;
+  }
+}

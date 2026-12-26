@@ -428,7 +428,53 @@ function App() {
                         )}
                       </div>
                     ))}
+                                        {messages.length === 1 && !loading && (
+                      <div className="quick-actions">
+                        <p className="quick-actions-label">HOW CAN I HELP YOU?</p>
 
+                        <div className="quick-actions-grid">
+                          <button
+                            type="button"
+                            className="quick-action-button"
+                            onClick={() => void sendMessage('Where is my order?')}
+                          >
+                            <Package size={17} />
+                            <span>Track my order</span>
+                            <ArrowRight size={14} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="quick-action-button"
+                            onClick={() => void sendMessage('I want to reschedule my delivery')}
+                          >
+                            <Clock size={17} />
+                            <span>Reschedule delivery</span>
+                            <ArrowRight size={14} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="quick-action-button"
+                            onClick={() => void sendMessage('I need to update my delivery address')}
+                          >
+                            <MapPin size={17} />
+                            <span>Update address</span>
+                            <ArrowRight size={14} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="quick-action-button"
+                            onClick={() => void sendMessage('I want to speak to customer support')}
+                          >
+                            <MessageCircle size={17} />
+                            <span>Talk to support</span>
+                            <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {loading && (
                       <div className="message-row">
                         <div className="message-avatar"><Bot size={16} /></div>
