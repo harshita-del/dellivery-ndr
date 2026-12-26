@@ -90,6 +90,7 @@ class TMSClient:
             except (TypeError, ValueError):
                 return 2.0
 
+    
     async def request(
         self,
         method: str,
@@ -104,6 +105,9 @@ class TMSClient:
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
 
+        method = method.upper()
+        retry_safe = method in {"GET", "HEAD", "OPTIONS"}
+
         for attempt in range(self.MAX_RETRIES + 1):
             await self._wait_for_rate_limit()
 
@@ -116,19 +120,15 @@ class TMSClient:
                     headers=headers,
                 )
 
-                # TMS rate limit.
                 if response.status_code == 429:
-                    if attempt == self.MAX_RETRIES:
+                    if attempt == self.MAX_RETRIES or not retry_safe:
                         response.raise_for_status()
 
-                    await asyncio.sleep(
-                        self._retry_after(response)
-                    )
+                    await asyncio.sleep(self._retry_after(response))
                     continue
 
-                # Retry temporary server errors.
                 if response.status_code >= 500:
-                    if attempt == self.MAX_RETRIES:
+                    if attempt == self.MAX_RETRIES or not retry_safe:
                         response.raise_for_status()
 
                     await asyncio.sleep(2 ** attempt)
@@ -141,18 +141,14 @@ class TMSClient:
 
                 return response.json()
 
-            except (
-                httpx.TimeoutException,
-                httpx.TransportError,
-            ):
-                if attempt == self.MAX_RETRIES:
+            except (httpx.TimeoutException, httpx.TransportError):
+                if attempt == self.MAX_RETRIES or not retry_safe:
                     raise
 
                 await asyncio.sleep(2 ** attempt)
 
-        raise RuntimeError(
-            "TMS request failed after all retries"
-        )
+        raise RuntimeError("TMS request failed after all retries")
+
 
     async def close(self):
         await self.client.aclose()
