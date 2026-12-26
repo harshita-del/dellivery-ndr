@@ -376,14 +376,53 @@ function App() {
                     </div>
                   </div>
 
-                  {shipment.ndr_events.length > 0 && (
-                    <div className="ndr-info">
-                      <span className="section-label">LATEST DELIVERY ISSUE</span>
-                      <strong>
-                        {shipment.ndr_events[shipment.ndr_events.length - 1].failure_reason}
-                      </strong>
-                    </div>
-                  )}
+                  <section className="shipment-timeline">
+  <div className="timeline-heading">
+    <div>
+      <span className="section-label">DELIVERY ACTIVITY</span>
+      <h3>Shipment history</h3>
+    </div>
+    <span className="timeline-count">
+      {shipment.ndr_events.length} events
+    </span>
+  </div>
+
+  {shipment.ndr_events.length > 0 ? (
+    <ol className="timeline-list">
+      {[...shipment.ndr_events]
+        .sort(
+          (a, b) =>
+            new Date(b.occurred_at).getTime() -
+            new Date(a.occurred_at).getTime()
+        )
+        .map(event => (
+          <li className="timeline-item" key={event.id}>
+            <span className="timeline-marker" />
+
+            <div className="timeline-content">
+              <strong>
+                {event.failure_reason.replaceAll('_', ' ')}
+              </strong>
+
+              <span>
+                Delivery attempt {event.attempt_number}
+              </span>
+
+              <time dateTime={event.occurred_at}>
+                {Number.isNaN(Date.parse(event.occurred_at))
+                  ? 'Time unavailable'
+                  : new Date(event.occurred_at).toLocaleString()}
+              </time>
+            </div>
+          </li>
+        ))}
+    </ol>
+  ) : (
+    <p className="timeline-empty">
+      No delivery exception events have been recorded for this shipment.
+    </p>
+  )}
+</section>
 
                   <button className="text-button" onClick={resetChat}>
                     <RefreshCw size={14} /> Track another shipment
