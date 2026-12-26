@@ -197,8 +197,9 @@ class AgentMessageService:
                     ) from exc
 
                 idempotency_key = (
-                    f"agent-reattempt-{conversation.id}"
-                )
+                       f"agent-reattempt-{conversation.id}-"
+                       f"{attempt_date.isoformat()}-{requested_slot}"
+)
 
                 async with TMSClient(api_key=tms_api_key) as client:
                     recovery_service = RecoveryService(
