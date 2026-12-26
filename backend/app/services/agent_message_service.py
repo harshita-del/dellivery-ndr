@@ -61,9 +61,18 @@ class AgentMessageService:
         action: RecoveryAction | None = None,
     ) -> None:
         new_context = {
-            **context,
-            "last_decision": decision,
-        }
+        **context,
+        "last_decision": decision,
+    }
+
+        # Clear stale confirmation state once the request is no longer awaiting approval.
+        if decision != "awaiting_confirmation":
+            for key in (
+                   "pending_confirmation",
+                   "pending_intent",
+                   "collected_fields",
+        ):
+                new_context.pop(key, None)
 
         if action is not None:
             new_context.update({
