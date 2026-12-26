@@ -104,6 +104,7 @@ class RecoveryService:
 
         return action
 
+    
     async def _execute_action(
         self,
         action: RecoveryAction,
@@ -111,31 +112,35 @@ class RecoveryService:
     ) -> RecoveryAction:
         action_id = action.id
 
-        # Execute the external TMS operation.
         try:
             response = await operation()
 
         except Exception as exc:
             await self.db.rollback()
 
-            action = await self.db.get(
-                RecoveryAction,
-                action_id,
-            )
+            action = await self.db.get(RecoveryAction, action_id)
 
             if action is not None:
-                action.status = "failed"
+                ambiguous = (
+                    isinstance(
+                        exc,
+                        (httpx.TimeoutException, httpx.TransportError),
+                    )
+                    or (
+                        isinstance(exc, httpx.HTTPStatusError)
+                        and exc.response.status_code >= 500
+                    )
+                )
+
+                action.status = "unknown" if ambiguous else "failed"
                 action.reason = str(exc)
                 action.executed_at = datetime.now(timezone.utc)
+
                 await self.db.commit()
 
             raise
 
-        # Reload the action after TMS succeeds.
-        action = await self.db.get(
-            RecoveryAction,
-            action_id,
-        )
+        action = await self.db.get(RecoveryAction, action_id)
 
         if action is None:
             raise RuntimeError(
@@ -151,10 +156,8 @@ class RecoveryService:
                 **(action.action_payload or {}),
                 "tms_response": response,
             }
-
             action.external_reference = (
-                response.get("id")
-                or response.get("reference")
+                response.get("id") or response.get("reference")
             )
 
         try:
@@ -169,6 +172,7 @@ class RecoveryService:
             ) from exc
 
         return action
+
 
     async def schedule_reattempt(
         self,
