@@ -31,7 +31,8 @@ function App() {
   const [brand, setBrand] = useState('plum')
   const [awb, setAwb] = useState('')
   const [shipment, setShipment] = useState<Shipment | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [showReattemptPicker, setShowReattemptPicker] = useState(false)
+  const [reattemptDate, setReattemptDate] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [lookingUp, setLookingUp] = useState(false)
@@ -467,6 +468,69 @@ function App() {
                         )}
                       </div>
                     ))}
+
+                                        {showReattemptPicker && (
+                      <div className="reattempt-picker">
+                        <div className="confirmation-title">
+                          <Clock size={18} />
+                          Reschedule your delivery
+                        </div>
+
+                        <p>Select your preferred delivery date.</p>
+
+                        <label htmlFor="reattempt-date">
+                          Delivery date
+                        </label>
+
+                        <input
+                          id="reattempt-date"
+                          type="date"
+                          value={reattemptDate}
+                          min={new Date(
+                            Date.now() - new Date().getTimezoneOffset() * 60000
+                          ).toISOString().slice(0, 10)}
+                          onChange={e => setReattemptDate(e.target.value)}
+                        />
+
+                        <span className="section-label">
+                          PREFERRED TIME SLOT
+                        </span>
+
+                        <div className="selected-slot">
+                          <Clock size={16} />
+                          Afternoon
+                          <ShieldCheck size={16} />
+                        </div>
+
+                        <button
+                          type="button"
+                          className="confirm-button"
+                          disabled={!reattemptDate}
+                          onClick={() => {
+                            const selectedDate = reattemptDate
+                            setShowReattemptPicker(false)
+                            setReattemptDate('')
+                            void sendMessage(
+                              `Please schedule my delivery reattempt for ${selectedDate} in the afternoon.`
+                            )
+                          }}
+                        >
+                          Continue <ArrowRight size={16} />
+                        </button>
+
+                        <button
+                          type="button"
+                          className="scheduler-cancel"
+                          onClick={() => {
+                            setShowReattemptPicker(false)
+                            setReattemptDate('')
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                    
                                         {messages.length === 1 && !loading && (
                       <div className="quick-actions">
                         <p className="quick-actions-label">HOW CAN I HELP YOU?</p>
