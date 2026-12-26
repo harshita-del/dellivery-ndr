@@ -11,8 +11,14 @@ AFFIRMATIVE_RESPONSES = {
     "yes please schedule it",
     "yes, confirm",
     "yes confirm",
+    "yes, confirm it",
+    "yes confirm it",
+    "yes, please confirm",
+    "yes please confirm",
     "yes, confirm reattempt",
     "yes confirm reattempt",
+    "yes, do it",
+    "yes do it",
     "yeah",
     "sure",
     "okay",
@@ -23,7 +29,6 @@ AFFIRMATIVE_RESPONSES = {
     "go ahead",
     "proceed",
 }
-
 NEGATIVE_RESPONSES = {
     "no",
     "no thanks",
