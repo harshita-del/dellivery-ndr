@@ -86,3 +86,39 @@ def test_unknown_intent_no_action():
     decision = evaluate_intent(result)
 
     assert decision.decision == DecisionType.NO_ACTION
+
+
+from app.agents.decision_engine import classify_confirmation
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Yes, I confirm. Please schedule it.",
+        "yes",
+        "Yes, please!",
+        "Go ahead.",
+        "OK",
+    ],
+)
+def test_recognizes_affirmative_confirmation(message):
+    assert classify_confirmation(message) is True
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "No, thanks.",
+        "No",
+        "Cancel.",
+    ],
+)
+def test_recognizes_negative_confirmation(message):
+    assert classify_confirmation(message) is False
+
+
+def test_ambiguous_message_is_not_confirmation():
+    assert (
+        classify_confirmation("I need to think about it.")
+        is None
+    )
