@@ -488,19 +488,29 @@ function App() {
                   </div>
 
                   {needsConfirmation && !loading && (
-                    <div className="confirmation-panel">
-                      <div className="confirmation-title">
-                        <Clock size={17} /> Confirmation required
-                      </div>
-                      <p>Please confirm the proposed delivery action to proceed.</p>
-                      <button
-                        className="confirm-button"
-                        onClick={() => void sendMessage('Yes, confirm')}
-                      >
-                        Yes, confirm reattempt <ArrowRight size={16} />
-                      </button>
-                    </div>
-                  )}
+  <div className="confirmation-panel">
+    <div className="confirmation-title">
+      <ShieldCheck size={18} />
+      Review & confirm your request
+    </div>
+
+    <p>
+      Please review the proposed action in the conversation above.
+      Nothing will be processed until you confirm.
+    </p>
+
+    <button
+      className="confirm-button"
+      onClick={() => void sendMessage('Yes, confirm')}
+    >
+      Confirm request <ArrowRight size={16} />
+    </button>
+
+    <span className="confirmation-hint">
+      Need to change something? Send a message to the assistant.
+    </span>
+  </div>
+)}
 
                   <form className="chat-input-area" onSubmit={handleSubmit}>
                     <input
