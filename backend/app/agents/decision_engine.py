@@ -22,6 +22,7 @@ AFFIRMATIVE_RESPONSES = {
     "yeah",
     "sure",
     "okay",
+    "confirm it"
     "ok",
     "confirm",
     "confirmed",
