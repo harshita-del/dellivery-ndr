@@ -1,3 +1,5 @@
+
+
 import re
 
 from app.agents.schemas import CustomerIntent, IntentResult
@@ -44,11 +46,6 @@ def classify_confirmation(message: str) -> bool | None:
         "proceed",
         "do it",
         "please schedule it",
-        "yes book it",
-        "yes please book it",
-        "yes schedule it",
-        "yes go ahead",
-        "ok confirm",
     }
 
     negative = {
@@ -140,25 +137,6 @@ def evaluate_intent(
                 requires_customer_confirmation=False,
             )
 
-    # A short reply such as "evening" continues the request already in progress.
-    pending_intent = context.get("pending_intent")
-    if (
-        pending_intent in {"reattempt", "address_update"}
-        and result.intent.value in {pending_intent, "unknown"}
-    ):
-        collected = context.get("collected_fields") or {}
-        fields = (
-            ("requested_date", "requested_slot")
-            if pending_intent == "reattempt"
-            else ("new_address", "new_pincode")
-        )
-        if any(getattr(result, field) for field in fields):
-            result.intent = CustomerIntent(pending_intent)
-            result.confidence = max(result.confidence, 0.65)
-            for field in fields:
-                if not getattr(result, field):
-                    setattr(result, field, collected.get(field))
-
     if result.confidence < 0.65:
         return AgentDecision(
             decision=DecisionType.HUMAN_HANDOFF,
@@ -171,23 +149,13 @@ def evaluate_intent(
 
     if result.intent == CustomerIntent.REATTEMPT:
         if not result.requested_date or not result.requested_slot:
-            if result.requested_date:
-                question = "Which slot would you prefer: morning, afternoon, or evening?"
-                missing = ["requested_slot"]
-            elif result.requested_slot:
-                question = "Which day would you prefer your delivery?"
-                missing = ["requested_date"]
-            else:
-                question = (
-                    "When would you prefer your delivery? Please share a day "
-                    "and a slot: morning, afternoon, or evening."
-                )
-                missing = ["requested_date", "requested_slot"]
-
             return AgentDecision(
                 decision=DecisionType.ASK_DETAILS,
-                response_message=question,
-                missing_fields=missing,
+                response_message="When would you prefer your delivery?",
+                missing_fields=[
+                    "requested_date",
+                    "requested_slot",
+                ],
                 requires_customer_confirmation=False,
             )
 
@@ -254,3 +222,4 @@ def evaluate_intent(
         ),
         requires_customer_confirmation=False,
     )
+
