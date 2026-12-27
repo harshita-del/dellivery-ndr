@@ -420,6 +420,8 @@ class AgentMessageService:
             "requested_date",
             "requested_slot",
             "new_address",
+            "new_landmark",
+            "new_city",
             "new_pincode",
         ):
             if field in extracted_fields:
