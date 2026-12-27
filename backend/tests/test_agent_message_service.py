@@ -3,9 +3,11 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import httpx
-from app.services.agent_message_service import AgentMessageService
-from app.agents.schemas import CustomerIntent, IntentResult
+import pytest
+
 from app.agents.decision_engine import evaluate_intent
+from app.agents.schemas import CustomerIntent, IntentResult
+from app.services.agent_message_service import AgentMessageService
 
 @pytest.mark.asyncio
 async def test_ambiguous_reply_keeps_confirmation_pending():
