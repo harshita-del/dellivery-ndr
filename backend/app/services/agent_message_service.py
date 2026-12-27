@@ -193,6 +193,159 @@ class AgentMessageService:
 
         intent = pending.get("intent")
 
+        if intent == "address_update":
+            fields = pending.get("collected_fields") or {}
+
+            line1 = fields.get("new_address")
+            landmark = fields.get("new_landmark")
+            city = fields.get("new_city")
+            pincode = fields.get("new_pincode")
+
+            # Validate all required fields before contacting the TMS.
+            if not all(
+                isinstance(value, str) and value.strip()
+                for value in (line1, landmark, city, pincode)
+            ) or not re.fullmatch(r"\d{6}", pincode.strip() if isinstance(pincode, str) else ""):
+                response = (
+                    "I couldn't process the address update because "
+                    "some address details are missing or invalid. "
+                    "Please contact support for assistance."
+                )
+
+                await self._save_agent_response(
+                    conversation,
+                    context,
+                    response,
+                    decision="handoff_required",
+                )
+
+                return AgentMessageResponse(
+                    conversation_id=conversation.id,
+                    intent="address_update",
+                    confidence=1.0,
+                    decision="human_handoff",
+                    response_message=response,
+                    missing_fields=[],
+                    requires_customer_confirmation=False,
+                )
+
+            line1 = line1.strip()
+            landmark = landmark.strip()
+            city = city.strip()
+            pincode = pincode.strip()
+
+            idempotency_key = self._address_idempotency_key(
+                conversation.id,
+                line1,
+                landmark,
+                city,
+                pincode,
+            )
+
+            # Never submit an address update twice.
+            existing_action = await self._find_action(idempotency_key)
+
+            if existing_action is None:
+                try:
+                    async with TMSClient(api_key=tms_api_key) as client:
+                        recovery_service = RecoveryService(
+                            self.db,
+                            client,
+                        )
+
+                        action = await recovery_service.correct_address(
+                            brand_slug=shipment.brand.slug,
+                            awb=shipment.awb,
+                            line1=line1,
+                            landmark=landmark,
+                            city=city,
+                            pincode=pincode,
+                            idempotency_key=idempotency_key,
+                        )
+
+                except RecoveryConflictError:
+                    await self.db.rollback()
+                    existing_action = await self._find_action(
+                        idempotency_key
+                    )
+
+                    if existing_action is None:
+                        raise
+
+                    action = existing_action
+
+                except ValueError as exc:
+                    response = (
+                        f"I couldn't update your delivery address: {exc} "
+                        "Please check your details or contact support."
+                    )
+
+                    await self._save_agent_response(
+                        conversation,
+                        context,
+                        response,
+                        decision="validation_failed",
+                    )
+
+                    return AgentMessageResponse(
+                        conversation_id=conversation.id,
+                        intent="address_update",
+                        confidence=1.0,
+                        decision="validation_failed",
+                        response_message=response,
+                        missing_fields=[],
+                        requires_customer_confirmation=False,
+                    )
+
+            else:
+                action = existing_action
+
+            if action.status == "success":
+                response = (
+                    "Your delivery address has been successfully updated."
+                )
+                decision = "executed"
+
+            elif action.status == "unknown":
+                response = (
+                    "Your address update was submitted, but its final "
+                    "status could not be verified. Please contact support "
+                    "before submitting another update."
+                )
+                decision = "reconciliation_required"
+
+            elif action.status == "pending":
+                response = (
+                    "Your address update is still being processed. "
+                    "Please contact support for its current status."
+                )
+                decision = "processing"
+
+            else:
+                response = (
+                    "Your previous address update was not completed. "
+                    "Please contact support before trying again."
+                )
+                decision = "failed"
+
+            await self._save_agent_response(
+                conversation,
+                context,
+                response,
+                decision=decision,
+                action=action,
+            )
+
+            return AgentMessageResponse(
+                conversation_id=conversation.id,
+                intent="address_update",
+                confidence=1.0,
+                decision=decision,
+                response_message=response,
+                missing_fields=[],
+                requires_customer_confirmation=False,
+            )
+        
         if intent != "reattempt":
             response = (
                 "I've received your confirmation. "
