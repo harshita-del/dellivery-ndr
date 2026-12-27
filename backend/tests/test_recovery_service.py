@@ -111,3 +111,47 @@ async def test_create_action_handles_duplicate_idempotency_key():
     db.rollback.assert_awaited_once()
 
 
+@pytest.mark.asyncio
+async def test_correct_address_success():
+
+    db = AsyncMock()
+    db.add = MagicMock()
+
+    db.get = AsyncMock(
+        side_effect=lambda model, action_id: db.add.call_args.args[0]
+    )
+
+    service = RecoveryService(db, MagicMock())
+
+    shipment = SimpleNamespace(id=uuid4())
+
+    service._get_shipment = AsyncMock(return_value=shipment)
+    service._get_existing_action = AsyncMock(return_value=None)
+
+    service.tms_recovery.correct_address = AsyncMock(
+        return_value={
+            "id": "TMS-ADDR-123",
+            "status": "accepted",
+        }
+    )
+
+    result = await service.correct_address(
+        brand_slug="wakefit",
+        awb="TEST123",
+        line1="House 24, Sector 15",
+        landmark="Near City Mall",
+        city="Noida",
+        pincode="201301",
+        idempotency_key="address-test-123",
+    )
+
+    assert result.status == "success"
+    assert result.action_type == "address"
+    assert result.external_reference == "TMS-ADDR-123"
+
+    service.tms_recovery.correct_address.assert_awaited_once()
+
+    assert result.action_payload["line1"] == "House 24, Sector 15"
+    assert result.action_payload["landmark"] == "Near City Mall"
+    assert result.action_payload["city"] == "Noida"
+    assert result.action_payload["pincode"] == "201301"
