@@ -31,6 +31,7 @@ function App() {
   const [brand, setBrand] = useState('plum')
   const [awb, setAwb] = useState('')
   const [shipment, setShipment] = useState<Shipment | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [showReattemptPicker, setShowReattemptPicker] = useState(false)
   const [reattemptDate, setReattemptDate] = useState('')
   const [message, setMessage] = useState('')
@@ -530,7 +531,7 @@ function App() {
                         </button>
                       </div>
                     )}
-                    
+
                                         {messages.length === 1 && !loading && (
                       <div className="quick-actions">
                         <p className="quick-actions-label">HOW CAN I HELP YOU?</p>
