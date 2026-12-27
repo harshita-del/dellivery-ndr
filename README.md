@@ -23,8 +23,8 @@ The platform helps customers communicate their preferences, provide missing info
 - **Conversational AI:** Gemini-powered customer interaction and intent classification.
 - **Structured Decision Engine:** Convert classified customer intent into deterministic workflow decisions.
 - **Reattempt Scheduling:** Collect requested delivery dates and slots before asking for confirmation.
-- **Address Correction:** Available through the recovery API, with pincode serviceability validation.
-- **Explicit Customer Confirmation:** Require confirmation before executing a reattempt from chat.
+- **Address Correction:** Collect address, landmark, city and pincode in chat, or use the recovery API, with pincode serviceability validation.
+- **Explicit Customer Confirmation:** Require confirmation before executing a reattempt or address update from chat.
 - **Recovery Safeguards:** Idempotency, duplicate-action protection, shipment eligibility checks, and failure-state handling.
 - **Persistent Data:** Store shipments, NDR events, conversations, messages, and recovery actions in PostgreSQL.
 - **Operations Dashboard:** Monitor shipment and recovery metrics.
@@ -53,7 +53,7 @@ flowchart LR
 4. Gemini interprets the message and identifies the customer's intent.
 5. The decision engine evaluates the structured intent and determines the next workflow step.
 6. If information is missing, the agent asks a follow-up question.
-7. For a reattempt, the agent presents the proposed schedule and requests explicit confirmation.
+7. For a reattempt or address update, the agent presents the proposed change and requests explicit confirmation.
 8. The recovery service validates shipment eligibility and requested details.
 9. Idempotency safeguards prevent duplicate recovery execution.
 10. The system persists the recovery outcome and communicates with the TMS.
@@ -80,9 +80,10 @@ flowchart LR
 
 ### Address Update
 
-- In chat, collect the new address and pincode, then hand off to support.
-- Through the recovery API, submit line, landmark, city and pincode.
-- Check pincode serviceability through the TMS integration before the update.
+- Collect address, landmark, city and pincode in chat, asking for anything missing.
+- Show the full address and request explicit confirmation.
+- Check pincode serviceability through the TMS integration after confirmation.
+- Execute the update and protect against duplicate requests.
 
 ## Engineering Considerations
 
@@ -98,7 +99,8 @@ flowchart LR
 
 ## Known Limitations
 
-- Customer, recovery and NDR endpoints have no authentication.
+- Customer, recovery and NDR endpoints have no authentication, so anyone with a brand and AWB can change a delivery.
+- The date picker offers only the afternoon slot; other slots can be typed in chat.
 - Date and slot rules are checked only after the customer confirms.
 - A day and slot given in separate messages may not be combined.
 - Tracking questions get an acknowledgement but no live status.
@@ -124,12 +126,13 @@ flowchart LR
 The backend includes automated tests covering:
 
 - Agent conversation and confirmation handling.
+- TMS recovery requests.
 - Recovery API endpoints.
 - Recovery service success and duplicate-action protection.
 - Shipment retrieval.
 - Decision-engine and orchestrator behavior.
 
-**Latest regression result: 38 passed.**
+**Latest regression result: 51 passed.**
 
 ```powershell
 cd backend
@@ -151,7 +154,7 @@ uv run python -m pytest tests -q
 - [x] Structured intent classification and decision engine
 - [x] Delivery reattempt workflow
 - [x] Address correction API
-- [ ] Address update completed from chat
+- [x] Address update from chat
 - [x] Customer confirmation flow
 - [x] Pincode validation and serviceability checks
 - [x] Idempotency and duplicate recovery-action protection
