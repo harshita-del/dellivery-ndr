@@ -5,7 +5,8 @@ from uuid import uuid4
 import pytest
 
 from app.services.agent_message_service import AgentMessageService
-
+from app.agents.schemas import CustomerIntent, IntentResult
+from app.agents.decision_engine import evaluate_intent
 
 @pytest.mark.asyncio
 async def test_ambiguous_reply_keeps_confirmation_pending():
@@ -275,3 +276,108 @@ async def test_existing_address_action_is_not_submitted_again():
 
     assert response.decision == "executed"
     assert db.execute.await_count == 1
+
+@pytest.mark.asyncio
+async def test_address_fields_are_collected_across_multiple_messages(
+    monkeypatch,
+):
+    db = MagicMock()
+    db.commit = AsyncMock()
+
+    service = AgentMessageService(db)
+
+    conversation = SimpleNamespace(
+        id=uuid4(),
+        context={},
+    )
+
+    shipment = SimpleNamespace(
+        awb="TEST123",
+        brand=SimpleNamespace(slug="wakefit"),
+    )
+
+    service.conversation_service.add_message = AsyncMock()
+
+    async def save_context(target, new_context):
+        target.context = new_context
+
+    service.conversation_service.update_context = AsyncMock(
+        side_effect=save_context
+    )
+
+    turns = [
+        IntentResult(
+            intent=CustomerIntent.ADDRESS_UPDATE,
+            confidence=0.99,
+            customer_message="House 24, Sector 15",
+            new_address="House 24, Sector 15",
+        ),
+        IntentResult(
+            intent=CustomerIntent.ADDRESS_UPDATE,
+            confidence=0.99,
+            customer_message="Near City Mall",
+            new_landmark="Near City Mall",
+        ),
+        IntentResult(
+            intent=CustomerIntent.ADDRESS_UPDATE,
+            confidence=0.99,
+            customer_message="Noida",
+            new_city="Noida",
+        ),
+        IntentResult(
+            intent=CustomerIntent.ADDRESS_UPDATE,
+            confidence=0.99,
+            customer_message="201301",
+            new_pincode="201301",
+        ),
+    ]
+
+    def fake_process_message(message, context):
+        result = turns.pop(0)
+
+        return SimpleNamespace(
+            intent_result=result,
+            decision=evaluate_intent(
+                result,
+                context,
+                message,
+            ),
+        )
+
+    monkeypatch.setattr(
+        "app.services.agent_message_service.process_message",
+        fake_process_message,
+    )
+
+    messages = [
+        "House 24, Sector 15",
+        "Near City Mall",
+        "Noida",
+        "201301",
+    ]
+
+    responses = []
+
+    for customer_message in messages:
+        response = await service.process(
+            shipment,
+            conversation,
+            customer_message,
+        )
+        responses.append(response)
+
+    assert responses[0].decision == "ask_details"
+    assert responses[1].decision == "ask_details"
+    assert responses[2].decision == "ask_details"
+    assert responses[3].decision == "ask_confirmation"
+
+    collected = conversation.context["pending_confirmation"][
+        "collected_fields"
+    ]
+
+    assert collected["new_address"] == "House 24, Sector 15"
+    assert collected["new_landmark"] == "Near City Mall"
+    assert collected["new_city"] == "Noida"
+    assert collected["new_pincode"] == "201301"
+
+    assert responses[3].requires_customer_confirmation is True
