@@ -22,9 +22,10 @@ class IntentResult(BaseModel):
 
     requested_date: Optional[str] = None
     requested_slot: Optional[str] = None
-
+    
     new_address: Optional[str] = None
+    new_landmark: Optional[str] = None
+    new_city: Optional[str] = None
     new_pincode: Optional[str] = None
-
     customer_message: str
     requires_confirmation: bool = True
