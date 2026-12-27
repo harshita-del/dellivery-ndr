@@ -207,19 +207,66 @@ def evaluate_intent(
             requires_customer_confirmation=False,
         )
 
-    if result.intent == CustomerIntent.TRACK_ORDER:
+    if result.intent == CustomerIntent.ADDRESS_UPDATE:
+     collected = context.get("collected_fields") or {}
+
+    address = result.new_address or collected.get("new_address")
+    landmark = result.new_landmark or collected.get("new_landmark")
+    city = result.new_city or collected.get("new_city")
+    pincode = result.new_pincode or collected.get("new_pincode")
+
+    address_fields = {
+        "new_address": address,
+        "new_landmark": landmark,
+        "new_city": city,
+        "new_pincode": pincode,
+    }
+
+    missing = [
+        field
+        for field, value in address_fields.items()
+        if not isinstance(value, str) or not value.strip()
+    ]
+
+    if pincode and (
+        not isinstance(pincode, str)
+        or not re.fullmatch(r"\d{6}", pincode.strip())
+    ):
+        if "new_pincode" not in missing:
+            missing.append("new_pincode")
+
+    if missing:
+        prompts = {
+            "new_address": "your complete new house number, street and area",
+            "new_landmark": "a nearby landmark",
+            "new_city": "your city",
+            "new_pincode": "a valid 6-digit pincode",
+        }
+
+        required = [prompts[field] for field in missing]
+
         return AgentDecision(
-            decision=DecisionType.EXECUTE,
-            response_message="I'll check the latest status of your shipment.",
+            decision=DecisionType.ASK_DETAILS,
+            response_message=(
+                "I still need " + ", ".join(required) +
+                ". Please share these details so I can prepare your address update."
+            ),
+            missing_fields=missing,
             requires_customer_confirmation=False,
         )
 
+    response = (
+        "Please review your new delivery address:\n"
+        f"Address: {address}\n"
+        f"Landmark: {landmark}\n"
+        f"City: {city}\n"
+        f"Pincode: {pincode}\n\n"
+        "Would you like me to update your delivery address?"
+    )
+
     return AgentDecision(
-        decision=DecisionType.NO_ACTION,
-        response_message=(
-            "I'm here to help with your delivery. "
-            "Could you tell me what you need assistance with?"
-        ),
-        requires_customer_confirmation=False,
+        decision=DecisionType.ASK_CONFIRMATION,
+        response_message=response,
+        requires_customer_confirmation=True,
     )
 
