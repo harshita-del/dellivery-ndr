@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.integrations.tms.recovery import TMSRecoveryService
-
+from app.integrations.tms.pincode import TMSPincodeService
 
 def make_service():
     client = MagicMock()
@@ -116,31 +116,26 @@ async def test_unserviceable_pincode_rejected():
 
 
 @pytest.mark.asyncio
-async def test_invalid_pincode_response_rejected():
+async def test_invalid_pincode_format_rejected():
     client, service = make_service()
 
-    service.pincode_service.check_serviceability = AsyncMock(
-        return_value={
-            "valid": False,
-            "serviceable": True,
-        }
-    )
+    # Restore the actual pincode validator instead of using its mock.
+    service.pincode_service = TMSPincodeService(client)
 
     with pytest.raises(
         ValueError,
-        match="supplied pincode is invalid",
+        match="exactly 6 digits",
     ):
         await service.correct_address(
             awb="TEST123",
             line1="House 24",
             landmark="Near City Mall",
             city="Noida",
-            pincode="201301",
-            idempotency_key="address-test-126",
+            pincode="20130",
+            idempotency_key="address-test-124",
         )
 
     client.request.assert_not_awaited()
-
 
 @pytest.mark.asyncio
 async def test_ineligible_shipment_rejected():
