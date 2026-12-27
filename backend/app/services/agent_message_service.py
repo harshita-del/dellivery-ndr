@@ -40,6 +40,25 @@ class AgentMessageService:
 
         return f"agent-reattempt-{conversation_id}-{digest}"
 
+    @staticmethod
+    def _address_idempotency_key(
+        conversation_id,
+        line1: str,
+        landmark: str,
+        city: str,
+        pincode: str,
+    ) -> str:
+        action_identity = "|".join(
+            " ".join(value.strip().lower().split())
+            for value in (line1, landmark, city, pincode)
+        )
+
+        digest = hashlib.sha256(
+            action_identity.encode("utf-8")
+        ).hexdigest()[:20]
+
+        return f"agent-address-{conversation_id}-{digest}"
+
     async def _find_action(
         self,
         idempotency_key: str,
