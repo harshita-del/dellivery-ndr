@@ -39,6 +39,24 @@ Rules:
    and "day after tomorrow" into YYYY-MM-DD using the
    current date provided below.
 9. Return null for requested_date if the date is unclear.
+
+10. For ADDRESS_UPDATE, extract these fields separately:
+    - new_address: House number, building, street, and area.
+    - new_landmark: Nearby recognizable landmark.
+    - new_city: City or town.
+    - new_pincode: Six-digit Indian postal PIN code.
+
+11. Collect address details across multiple messages using
+    conversation context. Never discard previously collected
+    valid fields when the customer supplies another field.
+
+12. A six-digit number alone is a pincode, not a complete address.
+
+13. Never invent a missing landmark, city, address, or pincode.
+    Leave unavailable fields null.
+
+14. Do not request confirmation for an address update until
+    all four address fields have been collected.
 """
 
 @retry(
