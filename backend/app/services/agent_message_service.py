@@ -1,9 +1,9 @@
 
 import hashlib
 import re
-import httpx
 from datetime import date
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -11,14 +11,13 @@ from starlette.concurrency import run_in_threadpool
 from app.agents.api_schema import AgentMessageResponse
 from app.agents.decision_engine import (
     classify_confirmation,
-    evaluate_intent,
 )
 from app.agents.orchestrator import process_message
 from app.integrations.tms.client import TMSClient
 from app.models.recovery_action import RecoveryAction
 from app.services.conversation_service import ConversationService
-from app.services.recovery.service import RecoveryService
 from app.services.recovery.exceptions import RecoveryConflictError
+from app.services.recovery.service import RecoveryService
 
 
 class AgentMessageService:
@@ -35,6 +34,7 @@ class AgentMessageService:
         action_identity = (
             f"reattempt:{attempt_date.isoformat()}:{slot.strip().lower()}"
         )
+
         digest = hashlib.sha256(
             action_identity.encode("utf-8")
         ).hexdigest()[:20]
@@ -69,6 +69,7 @@ class AgentMessageService:
                 RecoveryAction.idempotency_key == idempotency_key
             )
         )
+
         return result.scalar_one_or_none()
 
     async def _save_agent_response(
@@ -85,7 +86,6 @@ class AgentMessageService:
             "last_decision": decision,
         }
 
-        # Clear stale confirmation state once the request is no longer awaiting approval.
         if decision != "awaiting_confirmation":
             for key in (
                 "pending_confirmation",
@@ -115,6 +115,208 @@ class AgentMessageService:
 
         await self.db.commit()
 
+    async def _process_address_confirmation(
+        self,
+        *,
+        shipment,
+        conversation,
+        context: dict,
+        pending: dict,
+        tms_api_key: str | None,
+    ) -> AgentMessageResponse:
+        fields = pending.get("collected_fields") or {}
+
+        line1 = fields.get("new_address")
+        landmark = fields.get("new_landmark")
+        city = fields.get("new_city")
+        pincode = fields.get("new_pincode")
+
+        values = (line1, landmark, city, pincode)
+
+        valid_fields = all(
+            isinstance(value, str) and value.strip()
+            for value in values
+        )
+
+        valid_pincode = (
+            isinstance(pincode, str)
+            and re.fullmatch(r"\d{6}", pincode.strip()) is not None
+        )
+
+        if not valid_fields or not valid_pincode:
+            response = (
+                "I couldn't process your address update because "
+                "some address details are missing or invalid. "
+                "Please contact support for assistance."
+            )
+
+            await self._save_agent_response(
+                conversation,
+                context,
+                response,
+                decision="handoff_required",
+            )
+
+            return AgentMessageResponse(
+                conversation_id=conversation.id,
+                intent="address_update",
+                confidence=1.0,
+                decision="human_handoff",
+                response_message=response,
+                missing_fields=[],
+                requires_customer_confirmation=False,
+            )
+
+        line1 = line1.strip()
+        landmark = landmark.strip()
+        city = city.strip()
+        pincode = pincode.strip()
+
+        idempotency_key = self._address_idempotency_key(
+            conversation.id,
+            line1,
+            landmark,
+            city,
+            pincode,
+        )
+
+        existing_action = await self._find_action(idempotency_key)
+
+        if existing_action is not None:
+            return await self._finish_address_action(
+                conversation=conversation,
+                context=context,
+                action=existing_action,
+            )
+
+        try:
+            async with TMSClient(api_key=tms_api_key) as client:
+                recovery_service = RecoveryService(
+                    self.db,
+                    client,
+                )
+
+                action = await recovery_service.correct_address(
+                    brand_slug=shipment.brand.slug,
+                    awb=shipment.awb,
+                    line1=line1,
+                    landmark=landmark,
+                    city=city,
+                    pincode=pincode,
+                    idempotency_key=idempotency_key,
+                )
+
+        except RecoveryConflictError:
+            await self.db.rollback()
+
+            action = await self._find_action(idempotency_key)
+
+            if action is None:
+                raise
+
+            return await self._finish_address_action(
+                conversation=conversation,
+                context=context,
+                action=action,
+            )
+
+        except ValueError as exc:
+            action = await self._find_action(idempotency_key)
+
+            response = (
+                f"I couldn't update your delivery address: {exc} "
+                "Please check your details or contact support."
+            )
+
+            await self._save_agent_response(
+                conversation,
+                context,
+                response,
+                decision="validation_failed",
+                action=action,
+            )
+
+            return AgentMessageResponse(
+                conversation_id=conversation.id,
+                intent="address_update",
+                confidence=1.0,
+                decision="validation_failed",
+                response_message=response,
+                missing_fields=[],
+                requires_customer_confirmation=False,
+            )
+
+        except httpx.HTTPError:
+            action = await self._find_action(idempotency_key)
+
+            if action is None:
+                raise
+
+            return await self._finish_address_action(
+                conversation=conversation,
+                context=context,
+                action=action,
+            )
+
+        return await self._finish_address_action(
+            conversation=conversation,
+            context=context,
+            action=action,
+        )
+
+    async def _finish_address_action(
+        self,
+        *,
+        conversation,
+        context: dict,
+        action: RecoveryAction,
+    ) -> AgentMessageResponse:
+        if action.status == "success":
+            response = (
+                "Your delivery address has been successfully updated."
+            )
+            decision = "executed"
+
+        elif action.status == "unknown":
+            response = (
+                "Your address update was submitted, but its final "
+                "status could not be verified. Please contact support "
+                "before submitting another update."
+            )
+            decision = "reconciliation_required"
+
+        elif action.status == "pending":
+            response = (
+                "Your address update is still being processed. "
+                "Please contact support for its current status."
+            )
+            decision = "processing"
+
+        else:
+            response = (
+                "Your previous address update was not completed. "
+                "Please contact our support team before trying again."
+            )
+            decision = "failed"
+
+        await self._save_agent_response(
+            conversation,
+            context,
+            response,
+            decision=decision,
+            action=action,
+        )
+
+        return AgentMessageResponse(
+            conversation_id=conversation.id,
+            intent="address_update",
+            confidence=1.0,
+            decision=decision,
+            response_message=response,
+            missing_fields=[],
+            requires_customer_confirmation=False,
+        )
+
     async def _process_pending_confirmation(
         self,
         *,
@@ -125,14 +327,24 @@ class AgentMessageService:
         tms_api_key: str | None,
     ) -> AgentMessageResponse:
         pending = context.get("pending_confirmation") or {}
+        intent = pending.get("intent", "unknown")
+
         confirmation = classify_confirmation(message)
 
         if confirmation is None:
-            response = (
-                "I have your delivery request ready. "
-                "Please reply yes to confirm the scheduled delivery, "
-                "or no to cancel this request."
-            )
+            if intent == "address_update":
+                response = (
+                    "Your proposed address update is ready. "
+                    "Please reply yes to update your address, "
+                    "or no to cancel."
+                )
+
+            else:
+                response = (
+                    "I have your delivery request ready. "
+                    "Please reply yes to confirm the scheduled delivery, "
+                    "or no to cancel this request."
+                )
 
             await self._save_agent_response(
                 conversation,
@@ -143,7 +355,7 @@ class AgentMessageService:
 
             return AgentMessageResponse(
                 conversation_id=conversation.id,
-                intent=pending.get("intent", "unknown"),
+                intent=intent,
                 confidence=1.0,
                 decision="ask_confirmation",
                 response_message=response,
@@ -152,39 +364,28 @@ class AgentMessageService:
             )
 
         if confirmation is False:
-            new_context = {
-                key: value
-                for key, value in context.items()
-                if key not in {
-                    "pending_confirmation",
-                    "pending_intent",
-                    "collected_fields",
-                }
-            }
+            if intent == "address_update":
+                response = (
+                    "No problem. I haven't changed your delivery address. "
+                    "Let me know if you need anything else."
+                )
 
-            response = (
-                "No problem. I haven't scheduled another delivery "
-                "attempt. Let me know if you'd like help with anything else."
-            )
+            else:
+                response = (
+                    "No problem. I haven't scheduled another delivery "
+                    "attempt. Let me know if you'd like help with anything else."
+                )
 
-            await self.conversation_service.update_context(
+            await self._save_agent_response(
                 conversation,
-                {
-                    **new_context,
-                    "last_decision": "declined",
-                },
+                context,
+                response,
+                decision="declined",
             )
-
-            await self.conversation_service.add_message(
-                conversation_id=conversation.id,
-                sender="agent",
-                content=response,
-            )
-            await self.db.commit()
 
             return AgentMessageResponse(
                 conversation_id=conversation.id,
-                intent=pending.get("intent", "unknown"),
+                intent=intent,
                 confidence=1.0,
                 decision="no_action",
                 response_message=response,
@@ -192,161 +393,15 @@ class AgentMessageService:
                 requires_customer_confirmation=False,
             )
 
-        intent = pending.get("intent")
-
         if intent == "address_update":
-            fields = pending.get("collected_fields") or {}
-
-            line1 = fields.get("new_address")
-            landmark = fields.get("new_landmark")
-            city = fields.get("new_city")
-            pincode = fields.get("new_pincode")
-
-            # Validate all required fields before contacting the TMS.
-            if not all(
-                isinstance(value, str) and value.strip()
-                for value in (line1, landmark, city, pincode)
-            ) or not re.fullmatch(r"\d{6}", pincode.strip() if isinstance(pincode, str) else ""):
-                response = (
-                    "I couldn't process the address update because "
-                    "some address details are missing or invalid. "
-                    "Please contact support for assistance."
-                )
-
-                await self._save_agent_response(
-                    conversation,
-                    context,
-                    response,
-                    decision="handoff_required",
-                )
-
-                return AgentMessageResponse(
-                    conversation_id=conversation.id,
-                    intent="address_update",
-                    confidence=1.0,
-                    decision="human_handoff",
-                    response_message=response,
-                    missing_fields=[],
-                    requires_customer_confirmation=False,
-                )
-
-            line1 = line1.strip()
-            landmark = landmark.strip()
-            city = city.strip()
-            pincode = pincode.strip()
-
-            idempotency_key = self._address_idempotency_key(
-                conversation.id,
-                line1,
-                landmark,
-                city,
-                pincode,
+            return await self._process_address_confirmation(
+                shipment=shipment,
+                conversation=conversation,
+                context=context,
+                pending=pending,
+                tms_api_key=tms_api_key,
             )
 
-            # Never submit an address update twice.
-            existing_action = await self._find_action(idempotency_key)
-
-            if existing_action is None:
-                try:
-                    async with TMSClient(api_key=tms_api_key) as client:
-                        recovery_service = RecoveryService(
-                            self.db,
-                            client,
-                        )
-
-                        action = await recovery_service.correct_address(
-                            brand_slug=shipment.brand.slug,
-                            awb=shipment.awb,
-                            line1=line1,
-                            landmark=landmark,
-                            city=city,
-                            pincode=pincode,
-                            idempotency_key=idempotency_key,
-                        )
-
-                except RecoveryConflictError:
-                    await self.db.rollback()
-                    existing_action = await self._find_action(
-                        idempotency_key
-                    )
-
-                    if existing_action is None:
-                        raise
-
-                    action = existing_action
-
-                except ValueError as exc:
-                    response = (
-                        f"I couldn't update your delivery address: {exc} "
-                        "Please check your details or contact support."
-                    )
-
-                    await self._save_agent_response(
-                        conversation,
-                        context,
-                        response,
-                        decision="validation_failed",
-                    )
-
-                    return AgentMessageResponse(
-                        conversation_id=conversation.id,
-                        intent="address_update",
-                        confidence=1.0,
-                        decision="validation_failed",
-                        response_message=response,
-                        missing_fields=[],
-                        requires_customer_confirmation=False,
-                    )
-
-            else:
-                action = existing_action
-
-            if action.status == "success":
-                response = (
-                    "Your delivery address has been successfully updated."
-                )
-                decision = "executed"
-
-            elif action.status == "unknown":
-                response = (
-                    "Your address update was submitted, but its final "
-                    "status could not be verified. Please contact support "
-                    "before submitting another update."
-                )
-                decision = "reconciliation_required"
-
-            elif action.status == "pending":
-                response = (
-                    "Your address update is still being processed. "
-                    "Please contact support for its current status."
-                )
-                decision = "processing"
-
-            else:
-                response = (
-                    "Your previous address update was not completed. "
-                    "Please contact support before trying again."
-                )
-                decision = "failed"
-
-            await self._save_agent_response(
-                conversation,
-                context,
-                response,
-                decision=decision,
-                action=action,
-            )
-
-            return AgentMessageResponse(
-                conversation_id=conversation.id,
-                intent="address_update",
-                confidence=1.0,
-                decision=decision,
-                response_message=response,
-                missing_fields=[],
-                requires_customer_confirmation=False,
-            )
-        
         if intent != "reattempt":
             response = (
                 "I've received your confirmation. "
@@ -363,7 +418,7 @@ class AgentMessageService:
 
             return AgentMessageResponse(
                 conversation_id=conversation.id,
-                intent=intent or "unknown",
+                intent=intent,
                 confidence=1.0,
                 decision="human_handoff",
                 response_message=response,
@@ -372,6 +427,7 @@ class AgentMessageService:
             )
 
         approved_fields = pending.get("collected_fields") or {}
+
         requested_date = approved_fields.get("requested_date")
         requested_slot = approved_fields.get("requested_slot")
 
@@ -398,7 +454,6 @@ class AgentMessageService:
             slot,
         )
 
-        # Check the persistent action record before making any TMS call.
         existing_action = await self._find_action(idempotency_key)
 
         if existing_action is not None:
@@ -451,8 +506,6 @@ class AgentMessageService:
                 requires_customer_confirmation=False,
             )
 
-        # TMSClient falls back to settings.TMS_API_KEY when api_key is None.
-
         try:
             async with TMSClient(api_key=tms_api_key) as client:
                 recovery_service = RecoveryService(
@@ -471,9 +524,8 @@ class AgentMessageService:
                 )
 
         except RecoveryConflictError:
-            # Another concurrent request may have created the same action.
-            # Never issue another TMS request in response to that conflict.
             await self.db.rollback()
+
             existing_action = await self._find_action(idempotency_key)
 
             if existing_action is None:
@@ -485,12 +537,14 @@ class AgentMessageService:
                     f"scheduled for {attempt_date.isoformat()}, {slot}."
                 )
                 decision = "executed"
+
             elif existing_action.status == "unknown":
                 response = (
                     "Your scheduling request could not be verified. "
                     "Please contact support to avoid a duplicate booking."
                 )
                 decision = "reconciliation_required"
+
             else:
                 response = (
                     "A scheduling request already exists. "
@@ -533,7 +587,7 @@ class AgentMessageService:
             conversation_id=conversation.id,
             intent="reattempt",
             confidence=1.0,
-            decision="confirmed",
+            decision="executed",
             response_message=response,
             missing_fields=[],
             requires_customer_confirmation=False,
@@ -632,6 +686,7 @@ class AgentMessageService:
                     "collected_fields",
                 }
             }
+
             new_context["last_decision"] = decision.decision.value
 
         # Preserve the encrypted evaluator credential across turns.
