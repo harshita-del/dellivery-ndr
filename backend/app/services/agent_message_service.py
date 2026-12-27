@@ -1,6 +1,7 @@
 
 import hashlib
 import re
+import httpx
 from datetime import date
 
 from sqlalchemy import select
