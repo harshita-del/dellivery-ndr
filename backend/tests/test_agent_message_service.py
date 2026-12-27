@@ -2,8 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
-import pytest
-
+import httpx
 from app.services.agent_message_service import AgentMessageService
 from app.agents.schemas import CustomerIntent, IntentResult
 from app.agents.decision_engine import evaluate_intent
